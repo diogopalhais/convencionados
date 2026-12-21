@@ -1,4 +1,4 @@
-import type { QualityReport, Snapshot } from "@sns-conv/schema";
+import { complaintPeriod, type QualityReport, type Snapshot } from "@sns-conv/schema";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PageSkeleton } from "../components/PageSkeleton";
@@ -9,7 +9,6 @@ import { useDocumentTitle } from "../theme";
 const fmtMonth = (ym: string) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("pt-PT", { dateStyle: "long", timeStyle: "short" });
-const fmtPeriod = (p: string) => `${p.endsWith("S1") ? "1.º" : "2.º"} semestre de ${p.slice(0, 4)}`;
 
 type Tone = "positive" | "warning" | "neutral";
 
@@ -366,12 +365,17 @@ export function Quality() {
                 <dd>
                   {ers ? (
                     <>
-                      ERS, {fmtPeriod(ers.period)}
+                      ERS, {complaintPeriod(ers.period).label}
                       <small>
-                        {fmt(ers.matched)} de {fmt(s.counts.entities)} entidades cruzadas ·{" "}
-                        <a href={ers.sourceUrl} target="_blank" rel="noopener noreferrer">
-                          tabela
-                        </a>
+                        {fmt(ers.matched)} de {fmt(s.counts.entities)} entidades cruzadas
+                        {/^https?:/.test(ers.sourceUrl) && (
+                          <>
+                            {" · "}
+                            <a href={ers.sourceUrl} target="_blank" rel="noopener noreferrer">
+                              tabela
+                            </a>
+                          </>
+                        )}
                       </small>
                     </>
                   ) : (

@@ -11,7 +11,7 @@ export interface ErsRow {
   praise: number;
 }
 export interface ErsTable {
-  /** "2026-S1" */
+  /** "2026-S1" ou "2026-T3"; ver `complaintPeriod` no schema */
   period: string;
   sourceUrl: string;
   fetchedAt: string;
@@ -37,11 +37,14 @@ export async function fetchErsTable(fetchImpl: typeof fetch = fetch): Promise<Er
   return parseErsTable(bytes, url);
 }
 
-function periodFrom(text: string): string {
+/** Lê o período no título do PDF. A tabela trimestral só é aceite se for acumulada desde janeiro. */
+export function periodFrom(text: string): string {
   const m = /(\d)[ºª°]?\s*SEMESTRE\s+DE\s+(\d{4})/i.exec(text);
   if (m) return `${m[2]}-S${m[1]}`;
+  const q = /(AT[ÉE]\s+AO\s+FINAL\s+DO\s+)?(\d)\s*[ºª°]?\s*TRIMESTRE\s+DE\s+(\d{4})/i.exec(text);
+  if (q && (q[1] || q[2] === "1")) return `${q[3]}-T${q[2]}`;
   const y = /ANO\s+DE\s+(\d{4})/i.exec(text);
-  if (y) return `${y[1]}-S2`; // tabela anual: tratamos como o 2.º semestre desse ano
+  if (y) return `${y[1]}-T4`; // tabela anual: 12 meses
   throw new Error("ERS: período não reconhecido no PDF");
 }
 

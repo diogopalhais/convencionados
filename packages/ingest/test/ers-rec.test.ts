@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { Entity } from "@sns-conv/schema";
+import { complaintPeriod, type Entity } from "@sns-conv/schema";
 import { describe, expect, it } from "vitest";
-import { applyErsComplaints, canonicalName, type ErsTable, parseErsTable } from "../src/ers-rec.js";
+import {
+  applyErsComplaints,
+  canonicalName,
+  type ErsTable,
+  parseErsTable,
+  periodFrom,
+} from "../src/ers-rec.js";
 
 const pdf = new Uint8Array(
   readFileSync(resolve(import.meta.dirname, "../fixtures/ers-rec-2026-S1.pdf")),
@@ -23,6 +29,22 @@ describe("parseErsTable", () => {
       complaints: 21,
       praise: 12,
     });
+  });
+});
+
+describe("período da tabela da ERS", () => {
+  it("reconhece semestre, acumulado trimestral e ano, com os meses certos", () => {
+    const months = (title: string) => {
+      const p = periodFrom(title);
+      return [p, complaintPeriod(p).months];
+    };
+    expect(months("FACTOS OCORRIDOS, NO 1º SEMESTRE DE 2026")).toEqual(["2026-S1", 6]);
+    expect(months("FACTOS OCORRIDOS ATÉ AO FINAL DO 3º TRIMESTRE DE 2026")).toEqual(["2026-T3", 9]);
+    expect(months("FACTOS OCORRIDOS NO 1º TRIMESTRE DE 2027")).toEqual(["2027-T1", 3]);
+    expect(months("FACTOS OCORRIDOS NO ANO DE 2025")).toEqual(["2025-T4", 12]);
+  });
+  it("recusa um trimestre isolado, que não é acumulado desde janeiro", () => {
+    expect(() => periodFrom("FACTOS OCORRIDOS NO 3º TRIMESTRE DE 2026")).toThrow();
   });
 });
 

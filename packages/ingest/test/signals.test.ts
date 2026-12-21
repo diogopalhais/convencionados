@@ -131,6 +131,26 @@ describe("computeSignals (dados sintéticos)", () => {
     expect(detail).toMatch(/por 10 000 exames pedidos/);
   });
 
+  it("calcula o rácio com os meses que a tabela da ERS cobre", () => {
+    const ratioText = (period: string) => {
+      const locations = Array.from({ length: 6 }, (_, i) => loc(i + 1, `${i + 1}`));
+      for (const l of locations)
+        l.conventions[0]!.activity = {
+          lastMonth: "2026-06",
+          months: 12,
+          requests: 20000,
+          acts: 20000,
+        };
+      const entities = locations.map((l) =>
+        ent(l.nif, { period, complaints: 9, praise: 0, ersName: l.nif, matchMethod: "exact" }),
+      );
+      computeSignals(locations, entities, source, "2026-09-24");
+      return locations[0]!.signals.find((s) => s.code === "many-complaints")!.detail;
+    };
+    expect(ratioText("2026-S1")).toContain("no 1.º semestre de 2026: 9 por 10 000");
+    expect(ratioText("2026-T3")).toContain("entre janeiro e setembro de 2026: 6 por 10 000");
+  });
+
   it("não atribui 'poucas reclamações' sem volume mínimo", () => {
     const l = loc(1, "1");
     l.conventions[0]!.activity = { lastMonth: "2026-06", months: 12, requests: 100, acts: 100 };

@@ -72,7 +72,7 @@ export function Privacy() {
             entidade, por área e por mês. É a base do sinal “Aceita o SNS” e de “Muito procurado”.
           </li>
           <li>
-            <b>Entidade Reguladora da Saúde (ERS)</b>: tabela semestral “Reclamações em números”,
+            <b>Entidade Reguladora da Saúde (ERS)</b>: tabela periódica “Reclamações em números”,
             com reclamações e elogios por entidade.
           </li>
           <li>

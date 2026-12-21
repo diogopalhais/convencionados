@@ -1,4 +1,4 @@
-import { isPseudonymNif, type Location, type Signal } from "@sns-conv/schema";
+import { complaintPeriod, isPseudonymNif, type Location, type Signal } from "@sns-conv/schema";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
@@ -41,7 +41,6 @@ const NATURE: Record<string, string> = {
 
 const fmtPhone = (p: string) => p.replace(/(\d{3})(\d{3})(\d{3})/, "$1 $2 $3");
 const fmtMonth = (ym: string) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
-const fmtPeriod = (p: string) => `${p.endsWith("S1") ? "1.º" : "2.º"} semestre de ${p.slice(0, 4)}`;
 const EXAMS_COLLAPSED = 8;
 /** Permite quebra de linha só depois do @ em emails longos. */
 const breakEmail = (e: string) => {
@@ -232,14 +231,14 @@ export function Provider() {
             key: "ers",
             label: "Reclamações",
             value: many ? "Muitas" : few ? "Poucas" : praised ? "Elogiado" : `${c.complaints}`,
-            caption: `${c.complaints} reclamações · ${c.praise} elogios · ${fmtPeriod(c.period).replace("semestre de", "sem.")}`,
+            caption: `${c.complaints} reclamações · ${c.praise} elogios · ${complaintPeriod(c.period).short}`,
             tone: many ? "warning" : few || praised ? "positive" : "neutral",
           }
         : {
             key: "ers",
             label: "Reclamações",
             value: "Sem registo",
-            caption: `não consta da tabela da ERS, ${fmtPeriod(ers.period).replace("semestre de", "sem.")}`,
+            caption: `não consta da tabela da ERS, ${complaintPeriod(ers.period).short}`,
             tone: "neutral",
           },
     );
