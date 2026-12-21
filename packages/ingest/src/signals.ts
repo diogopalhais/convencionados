@@ -1,4 +1,10 @@
-import type { Entity, Location, Signal, Snapshot } from "@sns-conv/schema";
+import {
+  complaintPeriod,
+  type Entity,
+  type Location,
+  type Signal,
+  type Snapshot,
+} from "@sns-conv/schema";
 
 /** Limiares. Percentis são calculados por área, entre entidades, para não comparar dimensões diferentes. */
 export const THRESHOLDS = {
@@ -28,7 +34,7 @@ interface EntityStats {
   requests: number; // 12 meses, soma das áreas (cada par NIF×área uma vez)
   byArea: Map<string, number>;
   dominantArea: string | null;
-  ratio: number | null; // reclamações por 10 000 requisições (semestre)
+  ratio: number | null; // reclamações por 10 000 requisições, no período da tabela da ERS
 }
 
 /**
@@ -69,7 +75,10 @@ export function computeSignals(
     st.dominantArea = best?.[0] ?? null;
     const e = entityByNif.get(nif);
     if (e?.complaints && st.requests >= THRESHOLDS.minRequestsForComplaintRatio)
-      st.ratio = (e.complaints.complaints / (st.requests / 2)) * 10000;
+      st.ratio =
+        (e.complaints.complaints /
+          ((st.requests * complaintPeriod(e.complaints.period).months) / 12)) *
+        10000;
   }
 
   // --- distribuições por área ---
@@ -156,14 +165,14 @@ export function computeSignals(
       const median = percentile(areaRatios, 0.5);
       const p90 = percentile(areaRatios, THRESHOLDS.manyComplaintsPercentile);
       const period = entity.complaints?.period ?? source.ersRec.period;
-      const periodLabel = `${period.endsWith("S1") ? "1.º" : "2.º"} semestre de ${period.slice(0, 4)}`;
+      const { during, label: periodLabel } = complaintPeriod(period);
       if (entity.complaints && st.ratio !== null && areaRatios.length >= 5) {
         if (st.ratio >= p90 && entity.complaints.complaints >= 3)
           push({
             code: "many-complaints",
             tone: "warning",
             label: "Muitas reclamações",
-            detail: `${entity.complaints.complaints} reclamações na ERS no ${periodLabel}: ${fmt(st.ratio)} por 10 000 exames pedidos, entre as 10% mais altas da área (mediana ${fmt(median)}).`,
+            detail: `${entity.complaints.complaints} reclamações na ERS ${during}: ${fmt(st.ratio)} por 10 000 exames pedidos, entre as 10% mais altas da área (mediana ${fmt(median)}).`,
             priority: 2,
           });
         else if (st.ratio <= median)
@@ -171,7 +180,7 @@ export function computeSignals(
             code: "few-complaints",
             tone: "positive",
             label: "Poucas reclamações",
-            detail: `${entity.complaints.complaints} reclamações na ERS no ${periodLabel}: ${fmt(st.ratio)} por 10 000 exames pedidos, abaixo da mediana da área (${fmt(median)}).`,
+            detail: `${entity.complaints.complaints} reclamações na ERS ${during}: ${fmt(st.ratio)} por 10 000 exames pedidos, abaixo da mediana da área (${fmt(median)}).`,
             priority: 5,
           });
       }
@@ -184,7 +193,7 @@ export function computeSignals(
           code: "praised",
           tone: "positive",
           label: "Elogiado",
-          detail: `${entity.complaints.praise} elogios e ${entity.complaints.complaints} reclamações na ERS no ${periodLabel}.`,
+          detail: `${entity.complaints.praise} elogios e ${entity.complaints.complaints} reclamações na ERS ${during}.`,
           priority: 6,
         });
       if (!entity.complaints && st.requests >= highVolumeAll && Number.isFinite(highVolumeAll))
@@ -192,7 +201,7 @@ export function computeSignals(
           code: "no-complaints",
           tone: "neutral",
           label: "Sem reclamações registadas",
-          detail: `A entidade não consta da tabela da ERS do ${periodLabel}, apesar do volume elevado (${st.requests.toLocaleString("pt-PT")} exames pedidos em 12 meses). Pode também ser um nome de registo diferente.`,
+          detail: `A entidade não consta da tabela da ERS (${periodLabel}), apesar do volume elevado (${st.requests.toLocaleString("pt-PT")} exames pedidos em 12 meses). Pode também ser um nome de registo diferente.`,
           priority: 9,
         });
     }

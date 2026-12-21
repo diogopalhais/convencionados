@@ -29,10 +29,49 @@ export const Address = z.object({
 });
 export type Address = z.infer<typeof Address>;
 
-/** Reclamações e elogios registados pela ERS sobre a entidade (tabela semestral "Reclamações em números"). */
+/**
+ * Período de uma tabela da ERS:
+ * - "2026-S1", "2026-S2": um semestre;
+ * - "2026-T3": acumulado de janeiro até ao fim do trimestre indicado (T4 = ano inteiro).
+ */
+export const ERS_PERIOD = /^(\d{4})-(?:S([12])|T([1-4]))$/;
+
+/** Meses cobertos (para comparar com volumes de 12 meses) e textos prontos a mostrar. */
+export function complaintPeriod(period: string): {
+  months: number;
+  /** "1.º semestre de 2026" */
+  label: string;
+  /** com preposição, para o meio de uma frase: "no 1.º semestre de 2026" */
+  during: string;
+  /** "1.º sem. 2026" */
+  short: string;
+} {
+  const m = ERS_PERIOD.exec(period);
+  if (!m) throw new Error(`Período da ERS inválido: ${period}`);
+  const year = m[1];
+  if (m[2])
+    return {
+      months: 6,
+      label: `${m[2]}.º semestre de ${year}`,
+      during: `no ${m[2]}.º semestre de ${year}`,
+      short: `${m[2]}.º sem. ${year}`,
+    };
+  const quarter = Number(m[3]);
+  if (quarter === 4)
+    return { months: 12, label: `ano de ${year}`, during: `em ${year}`, short: `${year}` };
+  const end = ["março", "junho", "setembro"][quarter - 1] as string;
+  return {
+    months: quarter * 3,
+    label: `janeiro a ${end} de ${year}`,
+    during: `entre janeiro e ${end} de ${year}`,
+    short: `jan. a ${end.slice(0, 3)}. ${year}`,
+  };
+}
+
+/** Reclamações e elogios registados pela ERS sobre a entidade (tabela "Reclamações em números"). */
 export const ErsComplaints = z.object({
-  /** ex. "2026-S1" */
-  period: z.string().regex(/^\d{4}-S[12]$/),
+  /** ver `complaintPeriod` */
+  period: z.string().regex(ERS_PERIOD),
   complaints: z.number().int(),
   praise: z.number().int(),
   /** nome tal como consta no registo da ERS (SRER) */

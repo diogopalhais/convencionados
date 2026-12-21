@@ -6,9 +6,9 @@ export function Privacy() {
   return (
     <div className="wrap page">
       <header className="prov-head">
-        <span className="eyebrow">Sobre</span>
         <h1 className="title-1">Privacidade, fontes e contacto</h1>
         <p className="lede lede-sm">{NOT_OFFICIAL}</p>
+        <p className="hint">Atualizado a 21 de dezembro de 2026.</p>
       </header>
 
       <div className="prose">
@@ -32,7 +32,7 @@ export function Privacy() {
           </li>
           <li>
             Se usar “perto de mim”, a localização é lida pelo navegador e usada só para ordenar por
-            distância. Nunca é enviada para nós.
+            distância. Nunca é enviada para nós, nem vai no endereço da página.
           </li>
           <li>
             O navegador guarda localmente a sua preferência de aparência e as últimas pesquisas,
@@ -42,6 +42,12 @@ export function Privacy() {
 
         <h2 className="title-3">Serviços de terceiros que o seu navegador contacta</h2>
         <ul>
+          <li>
+            <b>Cloudflare</b>: aloja este site. Como qualquer servidor web, recebe o seu endereço IP
+            e o endereço da página que pede. A pesquisa e o código postal ficam no endereço, para
+            poder guardar ou partilhar os resultados: se recarregar essa página, seguem no pedido.
+            Temos desligado o registo de pedidos do site.
+          </li>
           <li>
             <b>OpenFreeMap</b> (tiles.openfreemap.org): fornece o mapa. Recebe os pedidos das
             imagens da zona que está a ver.
@@ -56,7 +62,7 @@ export function Privacy() {
           </li>
         </ul>
         <p>
-          Nenhum destes serviços recebe o nome do exame que pesquisou nem a sua localização, com
+          Os outros serviços não recebem o nome do exame que pesquisou nem a sua localização, com
           exceção do mapa, que precisa de saber que zona mostrar.
         </p>
 
@@ -72,7 +78,7 @@ export function Privacy() {
             entidade, por área e por mês. É a base do sinal “Aceita o SNS” e de “Muito procurado”.
           </li>
           <li>
-            <b>Entidade Reguladora da Saúde (ERS)</b>: tabela semestral “Reclamações em números”,
+            <b>Entidade Reguladora da Saúde (ERS)</b>: tabela periódica “Reclamações em números”,
             com reclamações e elogios por entidade.
           </li>
           <li>

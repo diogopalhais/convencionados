@@ -49,7 +49,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#000000" : "#f5f5f7");
+      ?.setAttribute("content", theme === "dark" ? "#0b1518" : "#ffffff");
     try {
       if (pref === "system") localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, pref);

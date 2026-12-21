@@ -1,6 +1,9 @@
 import type { McdtTable, QualityReport, Snapshot } from "@sns-conv/schema";
 import { useEffect, useState } from "react";
 
+/** O que já foi descarregado: permite à app mostrar os dados logo na primeira pintura. */
+export const loaded: { snapshot?: Snapshot; mcdt?: McdtTable; report?: QualityReport } = {};
+
 let snapshotPromise: Promise<Snapshot> | null = null;
 let mcdtPromise: Promise<McdtTable> | null = null;
 
@@ -11,10 +14,16 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 export function loadSnapshot(): Promise<Snapshot> {
-  snapshotPromise ??= getJson<Snapshot>("/data/latest.json").catch((e: unknown) => {
-    snapshotPromise = null; // uma falha não fica em cache: "tentar de novo" volta a pedir
-    throw e;
-  });
+  snapshotPromise ??= getJson<Snapshot>("/data/latest.json").then(
+    (d) => {
+      loaded.snapshot = d;
+      return d;
+    },
+    (e: unknown) => {
+      snapshotPromise = null; // uma falha não fica em cache: "tentar de novo" volta a pedir
+      throw e;
+    },
+  );
   return snapshotPromise;
 }
 export function loadMcdt(): Promise<McdtTable> {
@@ -25,12 +34,20 @@ export function loadMcdt(): Promise<McdtTable> {
   return mcdtPromise;
 }
 export function loadReport(): Promise<QualityReport> {
-  return getJson<QualityReport>("/data/report-latest.json");
+  return getJson<QualityReport>("/data/report-latest.json").then((d) => {
+    loaded.report = d;
+    return d;
+  });
 }
 
-export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [state, set] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });
+/** `initial`: valor já conhecido; com ele, não há estado de carregamento nem novo pedido. */
+export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = [], initial?: T) {
+  const [state, set] = useState<{ data?: T; error?: string; loading: boolean }>({
+    data: initial,
+    loading: initial === undefined,
+  });
   useEffect(() => {
+    if (initial !== undefined) return;
     let alive = true;
     set({ loading: true });
     fn().then(

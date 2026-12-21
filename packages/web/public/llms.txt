@@ -14,7 +14,7 @@ A app corre no navegador a partir de um ficheiro JSON público, atualizado uma v
 ## Páginas
 
 - [Pesquisa](https://convencionados.xyz/): `?q=<exame ou código>&area=<códigos>&cp=<código postal>`.
-- [Ficha do prestador](https://convencionados.xyz/p/18395): exemplo.
+- [Ficha do prestador](https://convencionados.xyz/p/34): exemplo. Cada página tem uma versão em Markdown: acrescente `.md` ao endereço (`/p/34.md`, `/index.md`) ou peça `Accept: text/markdown`.
 - [Qualidade dos dados](https://convencionados.xyz/qualidade)
 - [Privacidade, fontes e contacto](https://convencionados.xyz/privacidade)
 

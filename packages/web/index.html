@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f5f5f7" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="x-prerendered" content="" />
+    <script src="/theme.js"></script>
     <title>Convencionados</title>
     <meta name="description" content="Onde fazer o seu P1, perto de si e com convenção. Pesquise o exame da requisição e veja os prestadores convencionados com o SNS. Projeto independente, não oficial." />
     <link rel="canonical" href="https://convencionados.xyz/" />
@@ -19,7 +21,7 @@
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/AtkinsonHyperlegibleNext-Variable.woff2" as="font" type="font/woff2" crossorigin />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -39,14 +41,11 @@
   <body>
     <div id="root"></div>
     <noscript>
-      <div style="max-width: 40rem; margin: 48px auto; padding: 0 24px; font-family: system-ui, sans-serif; line-height: 1.5">
-        <h1>Convencionados</h1>
-        <p>
-          Esta app precisa de JavaScript para pesquisar os prestadores no seu dispositivo. Ative o
-          JavaScript, ou consulte a lista oficial na
-          <a href="https://www.acss.min-saude.pt/2025/03/25/rede-de-prestadores-convencionados/">página da ACSS</a>.
-        </p>
-      </div>
+      <p style="margin: 0; padding: 16px 24px; font-family: system-ui, sans-serif">
+        A pesquisa e o mapa precisam de JavaScript. As fichas dos prestadores podem ser lidas sem ele; a
+        lista completa está no <a href="/sitemap.xml">mapa do site</a> e na
+        <a href="https://www.acss.min-saude.pt/2025/03/25/rede-de-prestadores-convencionados/">página da ACSS</a>.
+      </p>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

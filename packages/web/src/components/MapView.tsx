@@ -2,6 +2,7 @@ import type { Coords, Location } from "@sns-conv/schema";
 import type { FeatureCollection, Point } from "geojson";
 import maplibregl from "maplibre-gl";
 import { useEffect, useRef } from "react";
+import "maplibre-gl/dist/maplibre-gl.css";
 import type { Theme } from "../theme";
 
 const STYLES: Record<Theme, string> = {
@@ -51,8 +52,9 @@ export function MapView({
   const ready = useRef(false);
   const originMarker = useRef<maplibregl.Marker | null>(null);
   const prevHl = useRef<number | null>(null);
-  const accent = theme === "dark" ? "#2997ff" : "#0066cc";
-  const halo = theme === "dark" ? "#000000" : "#ffffff";
+  const accent = theme === "dark" ? "#6ccbe0" : "#00667f";
+  const strong = theme === "dark" ? "#e9f1f3" : "#10262d";
+  const halo = theme === "dark" ? "#0b1518" : "#ffffff";
 
   useEffect(() => {
     if (!el.current || map.current) return;
@@ -96,7 +98,7 @@ export function MapView({
           "text-size": 12,
           "text-font": ["Noto Sans Regular"],
         },
-        paint: { "text-color": "#ffffff" },
+        paint: { "text-color": halo },
       });
       m.addLayer({
         id: "points",
@@ -104,7 +106,7 @@ export function MapView({
         source: "locs",
         filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-color": ["case", ["boolean", ["feature-state", "hl"], false], "#1d1d1f", accent],
+          "circle-color": ["case", ["boolean", ["feature-state", "hl"], false], strong, accent],
           "circle-radius": ["case", ["boolean", ["feature-state", "hl"], false], 9, 6.5],
           "circle-stroke-width": 2.5,
           "circle-stroke-color": halo,
@@ -145,7 +147,7 @@ export function MapView({
       map.current = null;
       ready.current = false;
     };
-  }, [onSelect, onHover, theme, accent, halo]);
+  }, [onSelect, onHover, theme, accent, strong, halo]);
 
   useEffect(() => {
     const m = map.current;
@@ -179,12 +181,12 @@ export function MapView({
     originMarker.current = null;
     if (origin) {
       const dot = document.createElement("div");
-      dot.style.cssText = `width:16px;height:16px;border-radius:50%;background:#1d1d1f;border:3px solid ${halo};box-shadow:0 0 0 2px rgba(0,0,0,.25)`;
+      dot.style.cssText = `width:16px;height:16px;border-radius:50%;background:${strong};border:3px solid ${halo};box-shadow:0 0 0 2px rgba(0,0,0,.25)`;
       originMarker.current = new maplibregl.Marker({ element: dot })
         .setLngLat([origin.lon, origin.lat])
         .addTo(m);
     }
-  }, [origin, halo]);
+  }, [origin, strong, halo]);
 
   useEffect(() => {
     const m = map.current;
