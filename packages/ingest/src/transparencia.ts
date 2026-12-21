@@ -1,9 +1,9 @@
 import type { Activity, AreaRef, Location } from "@sns-conv/schema";
+import { USER_AGENT as UA } from "./user-agent.js";
 import { normalizeText } from "./valencias.js";
 
 const DATASET =
   "https://transparencia.sns.gov.pt/api/explore/v2.1/catalog/datasets/exames-convencionados-e-area-mcdt";
-const UA = "sns-conv-ingest/0.1 (+contacto: diogo.palhais@appliedblockchain.com)";
 
 export interface TransparenciaRow {
   nif: string;

@@ -37,6 +37,18 @@ jobs:
           branch: data/snapshot
           title: "Snapshot mensal dos dados"
           body: "Snapshot gerado pela ingestão mensal (ou manual). Ver `data/report-latest.json` para as portas de qualidade."
+      - name: Diagnóstico de rede
+        if: steps.ingest.outcome != 'success'
+        continue-on-error: true
+        run: |
+          echo "::group::IP de saída do runner"
+          curl -sS --max-time 10 https://ipinfo.io/json || true
+          echo "::endgroup::"
+          for u in https://www.acss.min-saude.pt/ https://sdm.min-saude.pt/; do
+            echo "::group::$u"
+            curl -sSv -o /dev/null --max-time 30 -w "HTTP %{http_code} em %{time_total}s\n" "$u" 2>&1 | grep -E '^(\* |< HTTP|HTTP|curl:)' || true
+            echo "::endgroup::"
+          done
       - name: Alertar em caso de falha
         if: steps.ingest.outcome != 'success'
         env:

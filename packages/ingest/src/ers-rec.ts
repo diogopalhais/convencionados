@@ -1,9 +1,9 @@
 import type { Entity, ErsComplaints } from "@sns-conv/schema";
 import { extractText, getDocumentProxy } from "unpdf";
+import { USER_AGENT as UA } from "./user-agent.js";
 import { stripAccents } from "./valencias.js";
 
 const PAGE = "https://www.ers.pt/pt/reclamacoes-em-numeros/";
-const UA = "sns-conv-ingest/0.1 (+contacto: diogo.palhais@appliedblockchain.com)";
 
 export interface ErsRow {
   name: string;

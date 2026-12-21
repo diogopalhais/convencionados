@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Coords, Location } from "@sns-conv/schema";
-
-const UA = "sns-conv-ingest/0.1 (+contacto: diogo.palhais@appliedblockchain.com)";
+import { USER_AGENT as UA } from "./user-agent.js";
 
 export interface GeocodeCache {
   /** CP7 → coordenadas, ou null quando a API não conhece o código */
