@@ -10,20 +10,20 @@ export function haversineKm(a: Coords, b: Coords): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-export function formatKm(km: number): string {
-  return km < 1
-    ? `${Math.round(km * 1000)} m`
-    : km < 10
-      ? `${km.toFixed(1)} km`
-      : `${Math.round(km)} km`;
-}
+/** GeolocationPositionError.code → mensagem que diz o que fazer. */
+const POSITION_ERRORS: Record<number, string> = {
+  1: "Não temos autorização para usar a sua localização. Autorize-a no navegador ou escreva o código postal.",
+  2: "Não foi possível determinar a sua localização. Escreva o código postal.",
+  3: "A localização demorou demasiado. Tente de novo ou escreva o código postal.",
+};
 
 export function getPosition(): Promise<Coords> {
   return new Promise((resolve, reject) => {
-    if (!("geolocation" in navigator)) return reject(new Error("Geolocalização indisponível"));
+    if (!("geolocation" in navigator))
+      return reject(new Error("Este navegador não indica a localização. Escreva o código postal."));
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
-      (e) => reject(new Error(e.message)),
+      (e) => reject(new Error(POSITION_ERRORS[e.code] ?? POSITION_ERRORS[2])),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
     );
   });
@@ -91,10 +91,14 @@ export class GeocodeError extends Error {
   }
 }
 
+const POSTAL_CODE = /^(\d{4})(?:-?(\d{3}))?$/;
+export const POSTAL_CODE_HELP = "Indique um código postal no formato 1234-567";
+export const isPostalCode = (cp: string) => POSTAL_CODE.test(cp.trim());
+
 /** Código postal → coordenadas: primeiro o índice local, depois a GEO API PT (gratuita, sem chave). */
 export async function geocodePostalCode(cp: string, local?: PostalIndex): Promise<GeocodeResult> {
-  const m = /^(\d{4})-?(\d{3})?$/.exec(cp.trim());
-  if (!m?.[1]) throw new GeocodeError("Indique um código postal no formato 1234-567", "invalid");
+  const m = POSTAL_CODE.exec(cp.trim());
+  if (!m?.[1]) throw new GeocodeError(POSTAL_CODE_HELP, "invalid");
   const hit = local?.lookup(cp);
   if (hit) return hit;
   const path = m[2] ? `${m[1]}-${m[2]}` : m[1];

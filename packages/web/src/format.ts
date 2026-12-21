@@ -1,0 +1,17 @@
+/** Números no formato português; espaço não separável entre o valor e a unidade. */
+const NBSP = "\u00a0";
+const decimal = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 1 });
+const oneDecimal = new Intl.NumberFormat("pt-PT", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+
+export const formatInt = (n: number) => n.toLocaleString("pt-PT");
+export const formatPct = (n: number) => `${decimal.format(n)}%`;
+export const formatEuro = (n: number) => euro.format(n);
+
+export function formatKm(km: number): string {
+  if (km < 1) return `${Math.round(km * 1000)}${NBSP}m`;
+  return `${km < 10 ? oneDecimal.format(km) : Math.round(km)}${NBSP}km`;
+}

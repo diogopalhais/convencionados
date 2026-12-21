@@ -1,10 +1,11 @@
 import type { QualityReport, Snapshot } from "@sns-conv/schema";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { loadReport, loadSnapshot, useAsync } from "../data";
+import { formatInt as fmt, formatPct } from "../format";
 import { useDocumentTitle } from "../theme";
 
-const fmt = (n: number) => n.toLocaleString("pt-PT");
 const fmtMonth = (ym: string) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleString("pt-PT", { dateStyle: "long", timeStyle: "short" });
@@ -123,7 +124,7 @@ export function Quality() {
         <div className="empty">{rep.error ?? snap.error}</div>
       </div>
     );
-  if (!rep.data || !snap.data) return <div className="loading">a carregar relatório…</div>;
+  if (!rep.data || !snap.data) return <PageSkeleton />;
   const r: QualityReport = rep.data;
   const s: Snapshot = snap.data;
   const v = r.valencias;
@@ -181,14 +182,14 @@ export function Quality() {
         </div>
         <div className={`hl ${coords && coords.pct >= 99 ? "positive" : "neutral"}`}>
           <span className="hl-label">No mapa</span>
-          <span className="hl-value">{coords ? `${coords.pct}%` : "—"}</span>
+          <span className="hl-value">{coords ? formatPct(coords.pct) : "—"}</span>
           <span className="hl-caption">
-            {exact ? `${exact.pct}% com localização exata` : "cobertura de coordenadas"}
+            {exact ? `${formatPct(exact.pct)} com localização exata` : "cobertura de coordenadas"}
           </span>
         </div>
         <div className={`hl ${billed && billed.pct >= 90 ? "positive" : "neutral"}`}>
           <span className="hl-label">Ativas no último ano</span>
-          <span className="hl-value">{billed ? `${billed.pct}%` : "—"}</span>
+          <span className="hl-value">{billed ? formatPct(billed.pct) : "—"}</span>
           <span className="hl-caption">
             {tr ? `convenções com exames pelo SNS até ${fmtMonth(tr.latestMonth)}` : "sem dados"}
           </span>
@@ -201,13 +202,14 @@ export function Quality() {
             <h2 className="title-3">Verificações antes de publicar</h2>
             <ul className="gate-list">
               {r.gates.map((g) => (
-                <li key={g.name} className={g.passed ? "" : "fail"}>
+                <li key={g.name}>
                   <span className={`dot ${g.passed ? "positive" : "warning"}`} aria-hidden="true" />
-                  <span className="gate-name">
-                    {GATES[g.name] ?? g.name}
-                    <span className="sr-only">{g.passed ? " (passou)" : " (falhou)"}</span>
+                  <span className="gate-name">{GATES[g.name] ?? g.name}</span>
+                  <span className="gate-detail">
+                    <b className={g.passed ? "" : "fail"}>{g.passed ? "Passou" : "Falhou"}</b>
+                    {" · "}
+                    {g.detail.replace(/(\d)\.(\d)/g, "$1,$2")}
                   </span>
-                  <span className="gate-detail">{g.detail}</span>
                 </li>
               ))}
             </ul>
@@ -230,7 +232,7 @@ export function Quality() {
                       label={COVERAGE[k]?.label ?? k}
                       value={c.pct}
                       max={100}
-                      text={`${c.pct}%`}
+                      text={formatPct(c.pct)}
                       sub={fmt(c.count)}
                       tone={c.pct >= 95 ? "positive" : c.pct >= 70 ? "neutral" : "warning"}
                     />
@@ -292,7 +294,7 @@ export function Quality() {
                     aria-pressed={activeKind === k}
                   >
                     {ANOMALIES[k] ?? k}
-                    <span className="n">{n}</span>
+                    <span className="n">{fmt(n)}</span>
                   </button>
                 ))}
               </div>
@@ -366,7 +368,7 @@ export function Quality() {
                     <>
                       ERS, {fmtPeriod(ers.period)}
                       <small>
-                        {ers.matched} de {fmt(s.counts.entities)} entidades cruzadas ·{" "}
+                        {fmt(ers.matched)} de {fmt(s.counts.entities)} entidades cruzadas ·{" "}
                         <a href={ers.sourceUrl} target="_blank" rel="noopener noreferrer">
                           tabela
                         </a>

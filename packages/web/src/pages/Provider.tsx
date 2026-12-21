@@ -1,8 +1,27 @@
 import { isPseudonymNif, type Location, type Signal } from "@sns-conv/schema";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useParams, useSearchParams } from "react-router";
+import {
+  CalendarIcon,
+  ChevronIcon,
+  CopyIcon,
+  MailIcon,
+  MapIcon,
+  PhoneIcon,
+  PinIcon,
+  ShareIcon,
+} from "../components/icons";
 import { MapView } from "../components/MapView";
+import { PageSkeleton } from "../components/PageSkeleton";
+import { Toast, useToast } from "../components/Toast";
 import { loadSnapshot, useAsync } from "../data";
+import { formatInt as fmtInt } from "../format";
 import { stripAccents } from "../search";
 import { useDocumentTitle, useTheme } from "../theme";
 import { LoadError } from "./Home";
@@ -38,7 +57,6 @@ const breakEmail = (e: string) => {
 };
 
 type Tone = "positive" | "warning" | "neutral";
-const fmtInt = (n: number) => n.toLocaleString("pt-PT");
 
 /** Valências que correspondem à pesquisa que trouxe o utente até aqui. */
 function matchedTexts(loc: Location, q: string): Set<string> {
@@ -56,133 +74,6 @@ function matchedTexts(loc: Location, q: string): Set<string> {
   return out;
 }
 
-function PhoneIcon() {
-  return (
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      aria-hidden="true"
-    >
-      <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />
-    </svg>
-  );
-}
-function PinIcon() {
-  return (
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      aria-hidden="true"
-    >
-      <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
-      <circle cx="12" cy="10" r="2.5" />
-    </svg>
-  );
-}
-function ShareIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d="M12 3v12M7 8l5-5 5 5" />
-      <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
-    </svg>
-  );
-}
-function MapIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" />
-      <path d="M9 4v14M15 6v14" />
-    </svg>
-  );
-}
-function ChevronIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      aria-hidden="true"
-    >
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  );
-}
-function CalendarIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      aria-hidden="true"
-    >
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M3 10h18M8 3v4M16 3v4" />
-    </svg>
-  );
-}
-function CopyIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-    </svg>
-  );
-}
-function MailIcon() {
-  return (
-    <svg
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      aria-hidden="true"
-    >
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6" />
-    </svg>
-  );
-}
-
 export function Provider() {
   const { id } = useParams();
   const [params] = useSearchParams();
@@ -190,22 +81,46 @@ export function Provider() {
   const originParam = params.get("o");
   const { theme } = useTheme();
   const snap = useAsync(() => loadSnapshot(), []);
-  const [toast, setToast] = useState<string | null>(null);
+  const { toast, flash, dismiss } = useToast();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
+    menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    const onDown = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
   }, [menuOpen]);
+  const onMenuKeyDown = (e: ReactKeyboardEvent) => {
+    if (!menuOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setMenuOpen(true);
+      }
+      return;
+    }
+    if (e.key === "Escape" || e.key === "Tab") {
+      // com Tab, o navegador continua a partir do botão
+      if (e.key === "Escape") e.preventDefault();
+      menuButtonRef.current?.focus();
+      setMenuOpen(false);
+      return;
+    }
+    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const next = {
+      ArrowDown: (i + 1) % items.length,
+      ArrowUp: i <= 0 ? items.length - 1 : i - 1,
+      Home: 0,
+      End: items.length - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    items[next]?.focus();
+  };
   const [showAllExams, setShowAllExams] = useState<Record<string, boolean>>({});
   const loc = useMemo(() => snap.data?.locations.find((l) => l.id === Number(id)), [snap.data, id]);
   useDocumentTitle(loc?.name ?? "Prestador");
@@ -220,7 +135,7 @@ export function Provider() {
         <LoadError detail={snap.error} />
       </div>
     );
-  if (!snap.data) return <div className="loading">a carregar…</div>;
+  if (!snap.data) return <PageSkeleton />;
   if (!loc)
     return (
       <div className="wrap page">
@@ -367,10 +282,6 @@ export function Provider() {
   const regional = sig("regional");
   const approx = sig("approx-location");
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 2200);
-  };
   const share = async () => {
     const url = window.location.href;
     try {
@@ -418,19 +329,27 @@ export function Provider() {
           <div className="menu-wrap" ref={menuRef}>
             <button
               type="button"
+              ref={menuButtonRef}
               className="btn primary"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
+              onKeyDown={onMenuKeyDown}
             >
               Marcar exame <ChevronIcon />
             </button>
             {menuOpen && (
-              <div className="menu" role="menu" aria-label="Opções de marcação">
+              <div
+                className="menu"
+                role="menu"
+                aria-label="Opções de marcação"
+                onKeyDown={onMenuKeyDown}
+              >
                 {loc.phones.map((ph) => (
                   <a
                     key={ph}
                     role="menuitem"
+                    tabIndex={-1}
                     href={`tel:+351${ph}`}
                     onClick={() => setMenuOpen(false)}
                   >
@@ -444,6 +363,7 @@ export function Provider() {
                 {loc.emailSns24 && (
                   <a
                     role="menuitem"
+                    tabIndex={-1}
                     href={`mailto:${loc.emailSns24}`}
                     onClick={() => setMenuOpen(false)}
                   >
@@ -457,6 +377,7 @@ export function Provider() {
                 {loc.email && loc.email !== loc.emailSns24 && (
                   <a
                     role="menuitem"
+                    tabIndex={-1}
                     href={`mailto:${loc.email}`}
                     onClick={() => setMenuOpen(false)}
                   >
@@ -469,6 +390,7 @@ export function Provider() {
                 )}
                 <a
                   role="menuitem"
+                  tabIndex={-1}
                   href="https://www.sns24.gov.pt/pt/servico/exames-e-resultados/"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -489,11 +411,6 @@ export function Provider() {
           <button type="button" className="btn ghost" onClick={share}>
             <ShareIcon /> Partilhar
           </button>
-          {toast && (
-            <span className="toast" role="status">
-              {toast}
-            </span>
-          )}
         </div>
       </header>
 
@@ -657,12 +574,7 @@ export function Provider() {
                 )}
               </span>
               <span className="contact-actions">
-                <a
-                  className="btn small primary"
-                  href={mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <a className="btn small" href={mapsUrl} target="_blank" rel="noopener noreferrer">
                   Google Maps
                 </a>
                 <button
@@ -689,7 +601,7 @@ export function Provider() {
                   )}
                 </span>
                 <span className="contact-actions">
-                  <a className="btn small primary" href={`mailto:${loc.emailSns24 ?? loc.email}`}>
+                  <a className="btn small" href={`mailto:${loc.emailSns24 ?? loc.email}`}>
                     Escrever
                   </a>
                   <button
@@ -701,11 +613,6 @@ export function Provider() {
                   </button>
                 </span>
               </div>
-            )}
-            {toast && (
-              <span className="toast" role="status">
-                {toast}
-              </span>
             )}
             <div className="contact-foot">
               <span>
@@ -765,6 +672,7 @@ export function Provider() {
           </section>
         </aside>
       </div>
+      <Toast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }

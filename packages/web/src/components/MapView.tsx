@@ -52,6 +52,7 @@ export function MapView({
   const originMarker = useRef<maplibregl.Marker | null>(null);
   const prevHl = useRef<number | null>(null);
   const accent = theme === "dark" ? "#2997ff" : "#0066cc";
+  const strong = theme === "dark" ? "#f5f5f7" : "#1d1d1f";
   const halo = theme === "dark" ? "#000000" : "#ffffff";
 
   useEffect(() => {
@@ -96,7 +97,7 @@ export function MapView({
           "text-size": 12,
           "text-font": ["Noto Sans Regular"],
         },
-        paint: { "text-color": "#ffffff" },
+        paint: { "text-color": halo },
       });
       m.addLayer({
         id: "points",
@@ -104,7 +105,7 @@ export function MapView({
         source: "locs",
         filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-color": ["case", ["boolean", ["feature-state", "hl"], false], "#1d1d1f", accent],
+          "circle-color": ["case", ["boolean", ["feature-state", "hl"], false], strong, accent],
           "circle-radius": ["case", ["boolean", ["feature-state", "hl"], false], 9, 6.5],
           "circle-stroke-width": 2.5,
           "circle-stroke-color": halo,
@@ -145,7 +146,7 @@ export function MapView({
       map.current = null;
       ready.current = false;
     };
-  }, [onSelect, onHover, theme, accent, halo]);
+  }, [onSelect, onHover, theme, accent, strong, halo]);
 
   useEffect(() => {
     const m = map.current;
@@ -179,12 +180,12 @@ export function MapView({
     originMarker.current = null;
     if (origin) {
       const dot = document.createElement("div");
-      dot.style.cssText = `width:16px;height:16px;border-radius:50%;background:#1d1d1f;border:3px solid ${halo};box-shadow:0 0 0 2px rgba(0,0,0,.25)`;
+      dot.style.cssText = `width:16px;height:16px;border-radius:50%;background:${strong};border:3px solid ${halo};box-shadow:0 0 0 2px rgba(0,0,0,.25)`;
       originMarker.current = new maplibregl.Marker({ element: dot })
         .setLngLat([origin.lon, origin.lat])
         .addTo(m);
     }
-  }, [origin, halo]);
+  }, [origin, strong, halo]);
 
   useEffect(() => {
     const m = map.current;

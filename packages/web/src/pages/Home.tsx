@@ -1,9 +1,17 @@
 import type { Coords, McdtCode } from "@sns-conv/schema";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { CloseIcon, CrosshairIcon, PinIcon, SearchIcon } from "../components/icons";
 import { MapView } from "../components/MapView";
 import { loadMcdt, loadSnapshot, useAsync } from "../data";
-import { formatKm, geocodePostalCode, getPosition, PostalIndex } from "../geo";
+import { formatEuro, formatInt, formatKm } from "../format";
+import {
+  geocodePostalCode,
+  getPosition,
+  isPostalCode,
+  POSTAL_CODE_HELP,
+  PostalIndex,
+} from "../geo";
 import { findMcdtCode, type Hit, Index, stripAccents } from "../search";
 import { useDocumentTitle, useTheme } from "../theme";
 
@@ -13,72 +21,6 @@ const MAX_SUGGEST = 6;
 const PAGE = 40;
 const EXAMPLES = ["ecografia tiróide", "TAC", "análises clínicas", "holter", "748.0"];
 type Sort = "relevance" | "distance" | "name";
-
-function SearchIcon() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      aria-hidden="true"
-    >
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  );
-}
-function PinIcon() {
-  return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" />
-      <circle cx="12" cy="10" r="2.5" />
-    </svg>
-  );
-}
-function CrosshairIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="7" />
-      <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-      <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
-    </svg>
-  );
-}
 
 /** Falha a carregar a lista: mensagem em linguagem simples e um botão para tentar de novo. */
 export function LoadError({ detail }: { detail: string }) {
@@ -127,6 +69,14 @@ export function Home() {
   const [cp, setCp] = useState("");
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
+  /** erro do campo do código postal (o outro caso é o GPS, que não é culpa do campo) */
+  const [cpInvalid, setCpInvalid] = useState(false);
+  const showGeoError = (msg: string | null, field = false) => {
+    setGeoError(msg);
+    setCpInvalid(msg !== null && field);
+  };
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [activeOption, setActiveOption] = useState(-1);
   const [view, setView] = useState<"list" | "map">("list");
   const [hover, setHover] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -255,14 +205,14 @@ export function Home() {
   };
   const locateByGps = async () => {
     setGeoBusy(true);
-    setGeoError(null);
+    showGeoError(null);
     try {
       const pos = await getPosition();
       setOrigin(pos);
       setOriginLabel("a minha localização");
       update({ cp: null });
     } catch (e) {
-      setGeoError(e instanceof Error ? e.message : "Não foi possível obter a localização");
+      showGeoError(e instanceof Error ? e.message : "Não foi possível obter a localização");
     } finally {
       setGeoBusy(false);
     }
@@ -270,14 +220,17 @@ export function Home() {
   const locateByPostalCode = async () => {
     if (!cp.trim()) return;
     setGeoBusy(true);
-    setGeoError(null);
+    showGeoError(null);
     try {
       const r = await geocodePostalCode(cp, postal);
       setOrigin(r.coords);
       setOriginLabel(r.label);
       update({ cp: cp.trim() });
     } catch (e) {
-      setGeoError(e instanceof Error ? e.message : "Erro na geocodificação");
+      showGeoError(
+        e instanceof Error ? e.message : "Não foi possível localizar o código postal",
+        true,
+      );
     } finally {
       setGeoBusy(false);
     }
@@ -289,6 +242,8 @@ export function Home() {
   };
   /** Botão "Pesquisar": aplica o texto já (sem esperar o debounce) e resolve o código postal se houver. */
   const submit = async () => {
+    if (geoBusy) return;
+    setSuggestOpen(false);
     update({ q: draft.trim() || null });
     if (!origin && cp.trim()) await locateByPostalCode();
   };
@@ -334,12 +289,12 @@ export function Home() {
   // sugestões enquanto escreve: áreas, exames da tabela MCDT e famílias de exame
   const suggestions = useMemo(() => {
     const term = stripAccents(draft.trim()).toLowerCase();
-    if (term.length < 2 || draft.trim() === q.trim() || !snap.data) return [];
+    if (!suggestOpen || term.length < 2 || !snap.data) return [];
     const out: { text: string; kind: string }[] = [];
     const seen = new Set<string>();
     const push = (text: string, kind: string) => {
       const k = text.toLowerCase();
-      if (seen.has(k) || out.length >= MAX_SUGGEST) return;
+      if (k === draft.trim().toLowerCase() || seen.has(k) || out.length >= MAX_SUGGEST) return;
       seen.add(k);
       out.push({ text, kind });
     };
@@ -354,7 +309,29 @@ export function Home() {
       if (!d.startsWith(term) && d.includes(term)) push(c.description, "exame");
     }
     return out;
-  }, [draft, q, snap.data, mcdt.data]);
+  }, [suggestOpen, draft, snap.data, mcdt.data]);
+  const chooseSuggestion = (text: string) => {
+    setSuggestOpen(false);
+    setActiveOption(-1);
+    setDraft(text);
+    update({ q: text });
+  };
+  const onQueryKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const n = suggestions.length;
+    if (e.key === "Escape") {
+      // fecha primeiro a camada de cima; só depois limpa
+      e.preventDefault();
+      if (n > 0) setSuggestOpen(false);
+      else clearAll();
+    } else if (n > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActiveOption((i) => (i < 0 && step < 0 ? n - 1 : (i + step + n) % n));
+    } else if (e.key === "Enter" && suggestions[activeOption]) {
+      e.preventDefault();
+      chooseSuggestion(suggestions[activeOption].text);
+    }
+  };
 
   return (
     <>
@@ -370,99 +347,145 @@ export function Home() {
           convenção ativa, a partir da lista oficial, atualizada todos os meses.
         </p>
 
-        <form
-          className="searchbar"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <div className="field query">
-            <SearchIcon />
-            <input
-              ref={inputRef}
-              id="q"
-              type="search"
-              placeholder="Exame, código do P1 ou prestador"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && clearAll()}
-              autoComplete="off"
-              aria-label="Exame, código do P1 ou prestador"
-            />
-            {pending && <span className="searching" aria-hidden="true" />}
-            {draft && !pending && (
-              <button type="button" className="clear" onClick={clearAll} aria-label="Limpar exame">
-                <CloseIcon />
-              </button>
-            )}
-          </div>
-
-          <div className="field location">
-            <PinIcon />
-            {origin ? (
-              <span className="loc-chip">
-                {originLabel}
+        <div className="search-area">
+          <form
+            className="searchbar"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <div className="field query">
+              <SearchIcon />
+              <div className="field-body">
+                <label htmlFor="q">Exame, código do P1 ou prestador</label>
+                <input
+                  ref={inputRef}
+                  id="q"
+                  type="search"
+                  placeholder="ecografia tiróide"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setSuggestOpen(true);
+                    setActiveOption(-1);
+                  }}
+                  onKeyDown={onQueryKeyDown}
+                  onBlur={() => setSuggestOpen(false)}
+                  autoComplete="off"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={suggestions.length > 0}
+                  aria-controls="sugestoes"
+                  aria-activedescendant={
+                    suggestions[activeOption] ? `sugestao-${activeOption}` : undefined
+                  }
+                />
+              </div>
+              {pending && <span className="searching" aria-hidden="true" />}
+              {draft && !pending && (
                 <button
                   type="button"
                   className="clear"
-                  onClick={clearOrigin}
-                  aria-label="Remover localização"
+                  onClick={clearAll}
+                  aria-label="Limpar exame"
                 >
                   <CloseIcon />
                 </button>
-              </span>
-            ) : (
-              <input
-                id="cp"
-                inputMode="numeric"
-                placeholder="Código postal"
-                value={cp}
-                onChange={(e) => setCp(e.target.value)}
-                autoComplete="postal-code"
-                aria-label="Código postal"
-              />
-            )}
-            <button
-              type="button"
-              className={`locate${geoBusy ? " busy" : ""}`}
-              onClick={locateByGps}
-              disabled={geoBusy}
-              aria-label="Usar a minha localização"
-              title="Usar a minha localização"
-            >
-              <CrosshairIcon />
-            </button>
-          </div>
+              )}
+            </div>
 
-          <button type="submit" className="btn primary" disabled={geoBusy}>
-            Pesquisar
-          </button>
-        </form>
-        {geoError && (
-          <span className="geo-error" role="alert">
-            {geoError}
-          </span>
-        )}
-        {suggestions.length > 0 && (
-          <div className="suggest" role="listbox" aria-label="Sugestões">
-            {suggestions.map((sg) => (
+            <div className="field location">
+              <PinIcon />
+              {origin ? (
+                <>
+                  <div className="field-body">
+                    <span className="field-label">Perto de</span>
+                    <span className="loc-value" title={originLabel ?? undefined}>
+                      {originLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="clear"
+                    onClick={clearOrigin}
+                    aria-label="Remover localização"
+                  >
+                    <CloseIcon />
+                  </button>
+                </>
+              ) : (
+                <div className="field-body">
+                  <label htmlFor="cp">Código postal</label>
+                  <input
+                    id="cp"
+                    inputMode="numeric"
+                    placeholder="1000-001"
+                    value={cp}
+                    onChange={(e) => {
+                      setCp(e.target.value);
+                      if (
+                        geoError &&
+                        (!cpInvalid || isPostalCode(e.target.value) || !e.target.value)
+                      )
+                        showGeoError(null);
+                    }}
+                    onBlur={() => {
+                      if (cp.trim() && !isPostalCode(cp)) showGeoError(POSTAL_CODE_HELP, true);
+                    }}
+                    autoComplete="postal-code"
+                    aria-invalid={cpInvalid || undefined}
+                    aria-describedby={geoError ? "erro-local" : undefined}
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                className={`locate${geoBusy ? " busy" : ""}`}
+                onClick={locateByGps}
+                disabled={geoBusy}
+                aria-label="Usar a minha localização"
+                title="Usar a minha localização"
+              >
+                <CrosshairIcon />
+              </button>
+            </div>
+
+            <button type="submit" className="btn primary" disabled={geoBusy}>
+              Pesquisar
+            </button>
+          </form>
+          {geoError && (
+            <p className="geo-error" id="erro-local" role="alert">
+              {geoError}
+            </p>
+          )}
+          <div
+            className="suggest"
+            id="sugestoes"
+            role="listbox"
+            aria-label="Sugestões"
+            hidden={suggestions.length === 0}
+          >
+            {suggestions.map((sg, i) => (
               <button
                 type="button"
                 key={`${sg.kind}:${sg.text}`}
+                id={`sugestao-${i}`}
                 role="option"
-                aria-selected={false}
-                onClick={() => {
-                  setDraft(sg.text);
-                  update({ q: sg.text });
-                }}
+                tabIndex={-1}
+                aria-selected={i === activeOption}
+                // mantém o foco no campo, para o clique chegar antes do blur
+                onPointerDown={(e) => e.preventDefault()}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => chooseSuggestion(sg.text)}
               >
                 {sg.text}
                 <span className="kind">{sg.kind}</span>
               </button>
             ))}
           </div>
-        )}
+        </div>
 
         {!active && recents.length > 0 && (
           <div className="recents">
@@ -496,7 +519,7 @@ export function Home() {
         <section className="wrap intro" aria-label="Sobre">
           <div className="tiles">
             <div className="tile">
-              <span className="big">{total ? total.toLocaleString("pt-PT") : "—"}</span>
+              <span className="big">{total ? formatInt(total) : "—"}</span>
               <h2 className="title-3">locais com convenção ativa</h2>
               <p>
                 Moradas, contactos e lista de exames de cada local, tal como registados pela ACSS.
@@ -531,7 +554,7 @@ export function Home() {
                   onClick={() => toggleArea(a.code)}
                 >
                   <b>{a.name}</b>
-                  <span>{areaCounts.get(a.code) ?? 0}</span>
+                  <span>{formatInt(areaCounts.get(a.code) ?? 0)}</span>
                 </button>
               ))}
               {!snap.data &&
@@ -554,7 +577,7 @@ export function Home() {
                 {code.group ? ` · ${code.group}` : ""}
               </span>
               {code.price != null && (
-                <span className="price">preço conv. {code.price.toFixed(2)} €</span>
+                <span className="price">preço conv. {formatEuro(code.price)}</span>
               )}
             </div>
           )}
@@ -570,7 +593,7 @@ export function Home() {
                 aria-pressed={areaCodes.has(a.code)}
               >
                 {a.name}
-                <span className="n">{areaCounts.get(a.code) ?? 0}</span>
+                <span className="n">{formatInt(areaCounts.get(a.code) ?? 0)}</span>
               </button>
             ))}
           </fieldset>
@@ -580,7 +603,7 @@ export function Home() {
             <span className="count" aria-live="polite" aria-atomic="true">
               {!index
                 ? "a carregar…"
-                : `${hits.length.toLocaleString("pt-PT")} prestador${hits.length === 1 ? "" : "es"}`}{" "}
+                : `${formatInt(hits.length)} prestador${hits.length === 1 ? "" : "es"}`}{" "}
               {index && q.trim().length >= 2 && <small>para “{q}”</small>}
             </span>
             <label className="control">
@@ -613,10 +636,10 @@ export function Home() {
                   onChange={(e) => update({ raio: e.target.value === "0" ? null : e.target.value })}
                 >
                   <option value={0}>Qualquer</option>
-                  <option value={5}>5 km</option>
-                  <option value={10}>10 km</option>
-                  <option value={25}>25 km</option>
-                  <option value={50}>50 km</option>
+                  <option value={5}>5&nbsp;km</option>
+                  <option value={10}>10&nbsp;km</option>
+                  <option value={25}>25&nbsp;km</option>
+                  <option value={50}>50&nbsp;km</option>
                 </select>
               </label>
             )}
@@ -625,6 +648,7 @@ export function Home() {
               <button
                 type="button"
                 className={view === "list" ? "on" : ""}
+                aria-pressed={view === "list"}
                 onClick={() => setView("list")}
               >
                 Lista
@@ -632,6 +656,7 @@ export function Home() {
               <button
                 type="button"
                 className={view === "map" ? "on" : ""}
+                aria-pressed={view === "map"}
                 onClick={() => setView("map")}
               >
                 Mapa
@@ -668,7 +693,7 @@ export function Home() {
                     {h.distanceKm != null && <span className="dist">{formatKm(h.distanceKm)}</span>}
                     {origin && h.distanceKm == null && (
                       <span className="dist none" title="sem coordenadas na fonte">
-                        sem coords
+                        sem localização
                       </span>
                     )}
                   </div>
@@ -740,7 +765,8 @@ export function Home() {
               {hits.length > visible && (
                 <div className="more">
                   <button type="button" className="btn" onClick={showMore}>
-                    Mostrar mais {Math.min(PAGE, hits.length - visible)} de {hits.length - visible}
+                    Mostrar mais {Math.min(PAGE, hits.length - visible)} de{" "}
+                    {formatInt(hits.length - visible)}
                   </button>
                 </div>
               )}
