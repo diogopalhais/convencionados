@@ -1,12 +1,12 @@
 import { NavLink, Outlet } from "react-router";
 import { BRAND, NOT_OFFICIAL } from "../brand";
-import { loadSnapshot, useAsync } from "../data";
+import { loaded, loadSnapshot, useAsync } from "../data";
 import { formatInt } from "../format";
 import { useTheme } from "../theme";
 import { AutoIcon, MoonIcon, SunIcon } from "./icons";
 
 export function Layout() {
-  const snap = useAsync(() => loadSnapshot(), []);
+  const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
   const { theme, pref, cycle } = useTheme();
   const prefLabel =
     pref === "system" ? "a seguir o sistema" : pref === "light" ? "claro" : "escuro";
@@ -20,13 +20,16 @@ export function Layout() {
           <NavLink to="/" className="brand">
             <span className="brand-mark" aria-hidden="true">
               <svg
-                width="14"
-                height="14"
+                width="16"
+                height="16"
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden="true"
               >
-                <path d="M12 2a7 7 0 0 0-7 7c0 5 6 10.5 6.6 11a.6.6 0 0 0 .8 0C13 19.5 19 14 19 9a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                <path
+                  fillRule="evenodd"
+                  d="M12 1a9 9 0 0 0-9 9c0 6 7.7 12.2 8.5 12.8a.8.8 0 0 0 1 0C13.3 22.2 21 16 21 10a9 9 0 0 0-9-9zm-1.5 4.5h3v3h3v3h-3v3h-3v-3h-3v-3h3z"
+                />
               </svg>
             </span>
             <span className="brand-name">{BRAND}</span>
@@ -52,7 +55,7 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="footer">
-        <div className="wrap footer-inner">
+        <div className="footer-inner">
           <div>
             <b>{BRAND}</b>
             <p>

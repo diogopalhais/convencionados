@@ -1,26 +1,24 @@
-import { complaintPeriod, isPseudonymNif, type Location, type Signal } from "@sns-conv/schema";
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+  type Coords,
+  complaintPeriod,
+  isPseudonymNif,
+  type Location,
+  type Signal,
+} from "@sns-conv/schema";
+import { useMemo, useState } from "react";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import {
   CalendarIcon,
-  ChevronIcon,
   CopyIcon,
   MailIcon,
-  MapIcon,
   PhoneIcon,
   PinIcon,
   ShareIcon,
 } from "../components/icons";
-import { MapView } from "../components/MapView";
+import { LazyMap } from "../components/LazyMap";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { Toast, useToast } from "../components/Toast";
-import { loadSnapshot, useAsync } from "../data";
+import { loaded, loadSnapshot, useAsync } from "../data";
 import { formatInt as fmtInt } from "../format";
 import { stripAccents } from "../search";
 import { useDocumentTitle, useTheme } from "../theme";
@@ -77,49 +75,11 @@ export function Provider() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const q = params.get("q") ?? "";
-  const originParam = params.get("o");
+  // a origem vem no estado da navegação, nunca no endereço: não vai em ligações partilhadas nem ao servidor
+  const origin = (useLocation().state as { origin?: Coords } | null)?.origin ?? null;
   const { theme } = useTheme();
-  const snap = useAsync(() => loadSnapshot(), []);
+  const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
   const { toast, flash, dismiss } = useToast();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!menuOpen) return;
-    menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-    const onDown = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
-  }, [menuOpen]);
-  const onMenuKeyDown = (e: ReactKeyboardEvent) => {
-    if (!menuOpen) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setMenuOpen(true);
-      }
-      return;
-    }
-    if (e.key === "Escape" || e.key === "Tab") {
-      // com Tab, o navegador continua a partir do botão
-      if (e.key === "Escape") e.preventDefault();
-      menuButtonRef.current?.focus();
-      setMenuOpen(false);
-      return;
-    }
-    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    const next = {
-      ArrowDown: (i + 1) % items.length,
-      ArrowUp: i <= 0 ? items.length - 1 : i - 1,
-      Home: 0,
-      End: items.length - 1,
-    }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    items[next]?.focus();
-  };
   const [showAllExams, setShowAllExams] = useState<Record<string, boolean>>({});
   const loc = useMemo(() => snap.data?.locations.find((l) => l.id === Number(id)), [snap.data, id]);
   useDocumentTitle(loc?.name ?? "Prestador");
@@ -134,12 +94,12 @@ export function Provider() {
         <LoadError detail={snap.error} />
       </div>
     );
-  if (!snap.data) return <PageSkeleton />;
+  if (!snap.data) return <PageSkeleton split />;
   if (!loc)
     return (
       <div className="wrap page">
         <div className="empty">
-          <b>Prestador não encontrado</b>
+          <h1 className="title-2">Prestador não encontrado</h1>
           <span>Este identificador não existe no snapshot {snap.data.version}.</span>
           <Link to="/" className="btn small">
             Voltar à pesquisa
@@ -153,10 +113,6 @@ export function Provider() {
   const ers = snap.data.source.ersRec;
   const sig = (code: Signal["code"]) => loc.signals.find((s) => s.code === code);
   const matched = matchedTexts(loc, q);
-  const origin = (() => {
-    const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(originParam ?? "");
-    return m ? { lat: Number(m[1]), lon: Number(m[2]) } : null;
-  })();
   const fullAddress =
     `${loc.address.street}, ${loc.address.postalCode ?? ""} ${loc.address.locality ?? ""}`.trim();
   // abre o local no Google Maps (ficha do sítio, com avaliações), não o modo de direções
@@ -282,7 +238,7 @@ export function Provider() {
   const approx = sig("approx-location");
 
   const share = async () => {
-    const url = window.location.href;
+    const url = `${window.location.origin}/p/${loc.id}`; // sem a pesquisa de quem partilha
     try {
       if (navigator.share) await navigator.share({ title: loc.name, text: fullAddress, url });
       else {
@@ -304,140 +260,204 @@ export function Provider() {
   const backTo = q ? `/?q=${encodeURIComponent(q)}` : "/";
 
   return (
-    <div className="wrap page provider">
-      <Link to={backTo} className="back">
-        ← {q ? `Resultados para “${q}”` : "Pesquisa"}
-      </Link>
-
-      <header className="prov-head">
-        <div className="badges">
-          {areas.map((a) => (
-            <span key={a.code} className="badge accent">
-              {a.name}
-            </span>
-          ))}
-          {owner?.legalNature && (
-            <span className="badge">{NATURE[owner.legalNature] ?? owner.legalNature}</span>
-          )}
-        </div>
-        <h1 className="title-1">{loc.name}</h1>
-        <p className="lede lede-sm">
-          {loc.address.street}, {loc.address.postalCode} {loc.address.locality}
-        </p>
-        <div className="actions">
-          <div className="menu-wrap" ref={menuRef}>
-            <button
-              type="button"
-              ref={menuButtonRef}
-              className="btn primary"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-              onKeyDown={onMenuKeyDown}
-            >
-              Marcar exame <ChevronIcon />
-            </button>
-            {menuOpen && (
-              <div
-                className="menu"
-                role="menu"
-                aria-label="Opções de marcação"
-                onKeyDown={onMenuKeyDown}
-              >
-                {loc.phones.map((ph) => (
-                  <a
-                    key={ph}
-                    role="menuitem"
-                    tabIndex={-1}
-                    href={`tel:+351${ph}`}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <PhoneIcon />
-                    <span>
-                      Ligar
-                      <small>{fmtPhone(ph)}</small>
-                    </span>
-                  </a>
-                ))}
-                {loc.emailSns24 && (
-                  <a
-                    role="menuitem"
-                    tabIndex={-1}
-                    href={`mailto:${loc.emailSns24}`}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <MailIcon />
-                    <span>
-                      Enviar email
-                      <small>{loc.emailSns24}</small>
-                    </span>
-                  </a>
-                )}
-                {loc.email && loc.email !== loc.emailSns24 && (
-                  <a
-                    role="menuitem"
-                    tabIndex={-1}
-                    href={`mailto:${loc.email}`}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    <MailIcon />
-                    <span>
-                      {loc.emailSns24 ? "Enviar email geral" : "Enviar email"}
-                      <small>{loc.email}</small>
-                    </span>
-                  </a>
-                )}
-                <a
-                  role="menuitem"
-                  tabIndex={-1}
-                  href="https://www.sns24.gov.pt/pt/servico/exames-e-resultados/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <CalendarIcon />
-                  <span>
-                    Marcar no SNS 24
-                    <small>com a requisição eletrónica</small>
-                  </span>
-                </a>
-              </div>
-            )}
-          </div>
-          <a className="btn" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-            <MapIcon /> Abrir no Google Maps
-          </a>
-          <button type="button" className="btn ghost" onClick={share}>
+    <div className="shell provider">
+      <div className="pane page">
+        <div className="crumbs">
+          <Link to={backTo} className="back">
+            ← {q ? `Resultados para “${q}”` : "Pesquisa"}
+          </Link>
+          <button type="button" className="btn small ghost" onClick={share}>
             <ShareIcon /> Partilhar
           </button>
         </div>
-      </header>
 
-      <section className="highlights" aria-label="Em resumo">
-        {hl.map((h) => (
-          <div key={h.key} className={`hl ${h.tone}`}>
-            <span className="hl-label">{h.label}</span>
-            <span className="hl-value">{h.value}</span>
-            <span className="hl-caption">{h.caption}</span>
+        <header className="prov-head">
+          <div className="badges">
+            {areas.map((a) => (
+              <span key={a.code} className="badge accent">
+                {a.name}
+              </span>
+            ))}
+            {owner?.legalNature && (
+              <span className="badge">{NATURE[owner.legalNature] ?? owner.legalNature}</span>
+            )}
           </div>
-        ))}
-      </section>
-      {(regional || approx) && (
-        <div className="notices">
-          {regional && (
-            <p className="notice">
-              <span className="tag warning">Só vale na região</span> {regional.detail}
-            </p>
-          )}
-          {approx && (
-            <p className="notice">
-              <span className="tag warning">Localização aproximada</span> {approx.detail}
-            </p>
-          )}
-        </div>
-      )}
+          <h1 className="title-1">{loc.name}</h1>
+          <p className="lede lede-sm">
+            {loc.address.street}, <span className="nowrap">{loc.address.postalCode}</span>{" "}
+            {loc.address.locality}
+          </p>
+        </header>
 
-      <div className="detail">
+        <section className="panel contact-card" aria-labelledby="marcar">
+          <h2 className="title-3" id="marcar">
+            Marcação e contactos
+          </h2>
+          {loc.phones[0] && (
+            <div className="contact-row">
+              <PhoneIcon />
+              <span className="contact-body">
+                <span className="contact-label">Telefone</span>
+                <span className="contact-value">{fmtPhone(loc.phones[0])}</span>
+                {loc.phones.length > 1 && (
+                  <span className="contact-sub">
+                    também{" "}
+                    {loc.phones.slice(1).map((ph, i) => (
+                      <span key={ph}>
+                        {i > 0 ? " · " : ""}
+                        <a href={`tel:+351${ph}`}>{fmtPhone(ph)}</a>
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </span>
+              <span className="contact-actions">
+                <a className="btn small primary" href={`tel:+351${loc.phones[0]}`}>
+                  Ligar
+                </a>
+                <button
+                  type="button"
+                  className="copy-inline"
+                  onClick={() => copy(loc.phones[0]!, "Número copiado")}
+                >
+                  <CopyIcon /> Copiar
+                </button>
+              </span>
+            </div>
+          )}
+          <div className="contact-row">
+            <PinIcon />
+            <span className="contact-body">
+              <span className="contact-label">Morada</span>
+              <span className="contact-value">
+                {loc.address.street}
+                <br />
+                {loc.address.postalCode} {loc.address.locality}
+              </span>
+              {loc.address.parishName && (
+                <span className="contact-sub">{loc.address.parishName}</span>
+              )}
+            </span>
+            <span className="contact-actions">
+              <a className="btn small" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+                Google Maps
+              </a>
+              <button
+                type="button"
+                className="copy-inline"
+                onClick={() => copy(fullAddress, "Morada copiada")}
+              >
+                <CopyIcon /> Copiar
+              </button>
+            </span>
+          </div>
+          {(loc.emailSns24 ?? loc.email) && (
+            <div className="contact-row">
+              <MailIcon />
+              <span className="contact-body">
+                <span className="contact-label">
+                  {loc.emailSns24 ? "Marcações por email" : "Email"}
+                </span>
+                <span className="contact-value email">
+                  {breakEmail(loc.emailSns24 ?? loc.email ?? "")}
+                </span>
+                {loc.emailSns24 && loc.email && loc.emailSns24 !== loc.email && (
+                  <span className="contact-sub">
+                    geral: <a href={`mailto:${loc.email}`}>{loc.email}</a>
+                  </span>
+                )}
+              </span>
+              <span className="contact-actions">
+                <a className="btn small" href={`mailto:${loc.emailSns24 ?? loc.email}`}>
+                  Escrever
+                </a>
+                <button
+                  type="button"
+                  className="copy-inline"
+                  onClick={() => copy(loc.emailSns24 ?? loc.email ?? "", "Email copiado")}
+                >
+                  <CopyIcon /> Copiar
+                </button>
+              </span>
+            </div>
+          )}
+          <div className="contact-row">
+            <CalendarIcon />
+            <span className="contact-body">
+              <span className="contact-label">Marcação online</span>
+              <span className="contact-value">SNS&nbsp;24</span>
+              <span className="contact-sub">com a requisição eletrónica</span>
+            </span>
+            <span className="contact-actions">
+              <a
+                className="btn small"
+                href="https://www.sns24.gov.pt/pt/servico/exames-e-resultados/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Marcar
+              </a>
+            </span>
+          </div>
+          <div className="contact-foot">
+            <span>
+              {owner?.name ?? "Entidade"}
+              {isPseudonymNif(loc.nif) ? (
+                ""
+              ) : (
+                <>
+                  {" · NIF "}
+                  <span className="mono">{loc.nif}</span>
+                </>
+              )}
+              {loc.uls ? ` · ${loc.uls}` : ""}
+            </span>
+            {ers && owner?.complaints && (
+              <span>
+                <a
+                  href="https://www.ers.pt/pt/reclamacoes-em-numeros/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  ERS: reclamações em números
+                </a>
+                {" · "}
+                <a
+                  href="https://www.ers.pt/pt/utentes/formularios/reclamacoes-online/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Reclamar
+                </a>
+              </span>
+            )}
+          </div>
+        </section>
+
+        <section className="highlights" aria-label="Em resumo">
+          {hl.map((h) => (
+            <div key={h.key} className={`hl ${h.tone}`}>
+              <span className="hl-label">{h.label}</span>
+              <span className="hl-value">{h.value}</span>
+              <span className="hl-caption">{h.caption}</span>
+            </div>
+          ))}
+        </section>
+        {(regional || approx) && (
+          <div className="notices">
+            {regional && (
+              <p className="notice">
+                <span className="tag warning">Só vale na região</span> {regional.detail}
+              </p>
+            )}
+            {approx && (
+              <p className="notice">
+                <span className="tag warning">Localização aproximada</span> {approx.detail}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="stack">
           <section className="panel">
             <h2 className="title-3">Lista de exames com convenção</h2>
@@ -528,131 +548,6 @@ export function Provider() {
               </ul>
             </section>
           )}
-        </div>
-
-        <aside className="stack">
-          <section className="panel contact-card" aria-label="Contactos e morada">
-            <h2 className="title-3">Contactos e morada</h2>
-            {loc.phones[0] && (
-              <div className="contact-row">
-                <PhoneIcon />
-                <span className="contact-body">
-                  <span className="contact-label">Telefone</span>
-                  <span className="contact-value">{fmtPhone(loc.phones[0])}</span>
-                  {loc.phones.length > 1 && (
-                    <span className="contact-sub">
-                      também {loc.phones.slice(1).map(fmtPhone).join(" · ")}
-                    </span>
-                  )}
-                </span>
-                <span className="contact-actions">
-                  <a className="btn small primary" href={`tel:+351${loc.phones[0]}`}>
-                    Ligar
-                  </a>
-                  <button
-                    type="button"
-                    className="copy-inline"
-                    onClick={() => copy(loc.phones[0]!, "Número copiado")}
-                  >
-                    <CopyIcon /> Copiar
-                  </button>
-                </span>
-              </div>
-            )}
-            <div className="contact-row">
-              <PinIcon />
-              <span className="contact-body">
-                <span className="contact-label">Morada</span>
-                <span className="contact-value">
-                  {loc.address.street}
-                  <br />
-                  {loc.address.postalCode} {loc.address.locality}
-                </span>
-                {loc.address.parishName && (
-                  <span className="contact-sub">{loc.address.parishName}</span>
-                )}
-              </span>
-              <span className="contact-actions">
-                <a className="btn small" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-                  Google Maps
-                </a>
-                <button
-                  type="button"
-                  className="copy-inline"
-                  onClick={() => copy(fullAddress, "Morada copiada")}
-                >
-                  <CopyIcon /> Copiar
-                </button>
-              </span>
-            </div>
-            {(loc.emailSns24 ?? loc.email) && (
-              <div className="contact-row">
-                <MailIcon />
-                <span className="contact-body">
-                  <span className="contact-label">
-                    {loc.emailSns24 ? "Marcações por email" : "Email"}
-                  </span>
-                  <span className="contact-value email">
-                    {breakEmail(loc.emailSns24 ?? loc.email ?? "")}
-                  </span>
-                  {loc.emailSns24 && loc.email && loc.emailSns24 !== loc.email && (
-                    <span className="contact-sub">geral: {loc.email}</span>
-                  )}
-                </span>
-                <span className="contact-actions">
-                  <a className="btn small" href={`mailto:${loc.emailSns24 ?? loc.email}`}>
-                    Escrever
-                  </a>
-                  <button
-                    type="button"
-                    className="copy-inline"
-                    onClick={() => copy(loc.emailSns24 ?? loc.email ?? "", "Email copiado")}
-                  >
-                    <CopyIcon /> Copiar
-                  </button>
-                </span>
-              </div>
-            )}
-            <div className="contact-foot">
-              <span>
-                {owner?.name ?? "Entidade"}
-                {isPseudonymNif(loc.nif) ? (
-                  ""
-                ) : (
-                  <>
-                    {" · NIF "}
-                    <span className="mono">{loc.nif}</span>
-                  </>
-                )}
-                {loc.uls ? ` · ${loc.uls}` : ""}
-              </span>
-              {ers && owner?.complaints && (
-                <span>
-                  <a
-                    href="https://www.ers.pt/pt/reclamacoes-em-numeros/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    ERS: reclamações em números
-                  </a>
-                  {" · "}
-                  <a
-                    href="https://www.ers.pt/pt/utentes/formularios/reclamacoes-online/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Reclamar
-                  </a>
-                </span>
-              )}
-            </div>
-          </section>
-
-          {loc.coords && (
-            <section className="map-card" aria-label="Mapa do local">
-              <MapView key={theme} theme={theme} locations={[loc]} origin={origin} fitOnChange />
-            </section>
-          )}
 
           <section className="plain">
             <h2 className="title-3">Antes de ir</h2>
@@ -664,12 +559,36 @@ export function Provider() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                SNS 24
+                SNS&nbsp;24
               </a>
               .
             </p>
           </section>
-        </aside>
+        </div>
+      </div>
+
+      {loc.coords && (
+        <section className="stage" aria-label="Mapa do local">
+          <LazyMap theme={theme} locations={[loc]} origin={origin} fitOnChange />
+        </section>
+      )}
+
+      {/* no telemóvel, a ação principal fica sempre à mão */}
+      <div className="call-bar">
+        {loc.phones[0] ? (
+          <a className="btn primary" href={`tel:+351${loc.phones[0]}`}>
+            <PhoneIcon /> Ligar
+          </a>
+        ) : (
+          (loc.emailSns24 ?? loc.email) && (
+            <a className="btn primary" href={`mailto:${loc.emailSns24 ?? loc.email}`}>
+              <MailIcon /> Escrever
+            </a>
+          )
+        )}
+        <a className="btn" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+          Google Maps
+        </a>
       </div>
       <Toast toast={toast} onDismiss={dismiss} />
     </div>

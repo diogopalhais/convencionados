@@ -15,5 +15,6 @@
     { "pattern": "convencionados.xyz", "custom_domain": true },
     { "pattern": "www.convencionados.xyz", "custom_domain": true }
   ],
-  "observability": { "enabled": true }
+  // sem registo de pedidos: os endereços podem trazer o exame pesquisado (ver /privacidade)
+  "observability": { "enabled": false }
 }

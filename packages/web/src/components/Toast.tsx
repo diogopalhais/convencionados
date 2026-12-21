@@ -22,7 +22,7 @@ export function Toast({
   onDismiss: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
-  const [hidden, setHidden] = useState(() => document.hidden);
+  const [hidden, setHidden] = useState(() => typeof document !== "undefined" && document.hidden);
   useEffect(() => {
     const onChange = () => setHidden(document.hidden);
     document.addEventListener("visibilitychange", onChange);

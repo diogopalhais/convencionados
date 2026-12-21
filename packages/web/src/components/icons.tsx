@@ -66,12 +66,6 @@ export const ShareIcon = () => (
     <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
   </Icon>
 );
-export const MapIcon = () => (
-  <Icon size={16}>
-    <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" />
-    <path d="M9 4v14M15 6v14" />
-  </Icon>
-);
 export const ChevronIcon = () => (
   <Icon size={16}>
     <path d="m6 9 6 6 6-6" />

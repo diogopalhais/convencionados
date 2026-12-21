@@ -15,3 +15,7 @@ export function formatKm(km: number): string {
   if (km < 1) return `${Math.round(km * 1000)}${NBSP}m`;
   return `${km < 10 ? oneDecimal.format(km) : Math.round(km)}${NBSP}km`;
 }
+
+/** Data ISO (aaaa-mm-dd) por extenso, sem depender do fuso horário. */
+export const formatDate = (iso: string) =>
+  new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso));

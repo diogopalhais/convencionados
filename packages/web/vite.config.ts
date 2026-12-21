@@ -16,8 +16,8 @@ export default defineConfig({
         description:
           "Onde fazer o seu P1, perto de si e com convenção. Prestadores convencionados com o SNS. Projeto independente, não oficial.",
         lang: "pt-PT",
-        theme_color: "#f5f5f7",
-        background_color: "#f5f5f7",
+        theme_color: "#ffffff",
+        background_color: "#ffffff",
         display: "standalone",
         start_url: "/",
         icons: [
@@ -34,6 +34,8 @@ export default defineConfig({
       },
       workbox: {
         // o snapshot é grande: em cache com stale-while-revalidate, o resto do app precache
+        // ficheiros (llms.txt, .md, dados) vão sempre à rede; só as páginas usam o index.html em cache
+        navigateFallbackDenylist: [/\.[a-z0-9]+$/i, /^\/\.well-known\//],
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [

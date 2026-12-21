@@ -1,10 +1,11 @@
-import type { Coords, McdtCode } from "@sns-conv/schema";
+import type { Coords, Location, McdtCode } from "@sns-conv/schema";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { CloseIcon, CrosshairIcon, PinIcon, SearchIcon } from "../components/icons";
-import { MapView } from "../components/MapView";
-import { loadMcdt, loadSnapshot, useAsync } from "../data";
-import { formatEuro, formatInt, formatKm } from "../format";
+import { DotMap } from "../components/DotMap";
+import { ChevronIcon, CloseIcon, CrosshairIcon, PinIcon, SearchIcon } from "../components/icons";
+import { LazyMap } from "../components/LazyMap";
+import { loaded, loadMcdt, loadSnapshot, useAsync } from "../data";
+import { formatDate, formatEuro, formatInt, formatKm } from "../format";
 import {
   geocodePostalCode,
   getPosition,
@@ -13,6 +14,7 @@ import {
   PostalIndex,
 } from "../geo";
 import { findMcdtCode, type Hit, Index, stripAccents } from "../search";
+import { early, readSummary } from "../static-page";
 import { useDocumentTitle, useTheme } from "../theme";
 
 const DEBOUNCE_MS = 320;
@@ -20,6 +22,7 @@ const RECENTS_KEY = "sns-conv-recents";
 const MAX_SUGGEST = 6;
 const PAGE = 40;
 const EXAMPLES = ["ecografia tiróide", "TAC", "análises clínicas", "holter", "748.0"];
+const NO_LOCATIONS: Location[] = [];
 type Sort = "relevance" | "distance" | "name";
 
 /** Falha a carregar a lista: mensagem em linguagem simples e um botão para tentar de novo. */
@@ -42,7 +45,7 @@ export function LoadError({ detail }: { detail: string }) {
 }
 
 export function Home() {
-  const snap = useAsync(() => loadSnapshot(), []);
+  const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
   const mcdt = useAsync(() => loadMcdt(), []);
   const loadError = snap.error ?? mcdt.error ?? null;
   const { theme } = useTheme();
@@ -58,7 +61,7 @@ export function Home() {
   const sortParam = (params.get("sort") as Sort | null) ?? null;
   const radiusKm = Number(params.get("raio") ?? 0) || 0;
 
-  const [draft, setDraft] = useState(q);
+  const [draft, setDraft] = useState(q || early.q);
   const postal = useMemo(
     () => (snap.data ? new PostalIndex(snap.data.locations) : undefined),
     [snap.data],
@@ -66,7 +69,7 @@ export function Home() {
   const [pending, setPending] = useState(false);
   const [origin, setOrigin] = useState<Coords | null>(null);
   const [originLabel, setOriginLabel] = useState<string | null>(null);
-  const [cp, setCp] = useState("");
+  const [cp, setCp] = useState(early.cp);
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   /** erro do campo do código postal (o outro caso é o GPS, que não é culpa do campo) */
@@ -77,8 +80,11 @@ export function Home() {
   };
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [activeOption, setActiveOption] = useState(-1);
+  const [areasOpen, setAreasOpen] = useState(false);
   const [view, setView] = useState<"list" | "map">("list");
   const [hover, setHover] = useState<number | null>(null);
+  /** área sob o ponteiro ou o foco: acende os pontos dela no mapa da página inicial */
+  const [previewArea, setPreviewArea] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [recents, setRecents] = useState<string[]>(() => {
     try {
@@ -115,7 +121,10 @@ export function Home() {
   }, [draft, q, update]);
 
   // sincroniza o rascunho quando o q muda por fora (exemplos, navegação)
+  const syncedQ = useRef(q);
   useEffect(() => {
+    if (syncedQ.current === q) return; // no arranque, o rascunho pode já ter texto (early.q)
+    syncedQ.current = q;
     setDraft(q);
   }, [q]);
 
@@ -182,22 +191,35 @@ export function Home() {
     return list;
   }, [index, active, code, q, areaCodes, origin, radiusKm, sort]);
 
+  // antes de chegar a lista, as áreas vêm do resumo embutido no HTML
+  const [summary] = useState(readSummary);
   const areaCounts = useMemo(() => {
     const m = new Map<string, number>();
-    if (!snap.data) return m;
+    if (!snap.data) {
+      for (const a of summary?.areas ?? []) m.set(a.area.code, a.count);
+      return m;
+    }
     for (const l of snap.data.locations)
       for (const a of new Set(l.conventions.map((c) => c.area.code))) m.set(a, (m.get(a) ?? 0) + 1);
     return m;
-  }, [snap.data]);
+  }, [snap.data, summary]);
   const sortedAreas = useMemo(
     () =>
-      (snap.data?.areas ?? [])
+      (snap.data?.areas ?? summary?.areas.map((a) => a.area) ?? [])
         .slice()
         .sort((a, b) => (areaCounts.get(b.code) ?? 0) - (areaCounts.get(a.code) ?? 0)),
-    [snap.data, areaCounts],
+    [snap.data, summary, areaCounts],
   );
 
+  const areaLabel =
+    areaCodes.size === 0
+      ? "Todas as áreas"
+      : areaCodes.size === 1
+        ? (sortedAreas.find((a) => areaCodes.has(a.code))?.name ?? "1 área")
+        : `${areaCodes.size} áreas`;
+
   const toggleArea = (c: string) => {
+    setPreviewArea(null);
     const s = new Set(areaCodes);
     if (s.has(c)) s.delete(c);
     else s.add(c);
@@ -256,17 +278,18 @@ export function Home() {
   const providerQuery = (() => {
     const p = new URLSearchParams();
     if (q.trim()) p.set("q", q.trim());
-    if (origin) p.set("o", `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`);
     const str = p.toString();
     return str ? `?${str}` : "";
   })();
   const onSelect = useCallback(
-    (id: number) => navigate(`/p/${id}${providerQuery}`),
-    [navigate, providerQuery],
+    (id: number) => navigate(`/p/${id}${providerQuery}`, { state: { origin } }),
+    [navigate, providerQuery, origin],
   );
   const onHover = useCallback((id: number | null) => setHover(id), []);
   const mapLocations = useMemo(() => hits.map((h) => h.loc), [hits]);
-  const total = snap.data?.counts.locations ?? 0;
+  const total = snap.data?.counts.locations ?? summary?.total ?? 0;
+  const version = snap.data?.version ?? summary?.version;
+  const preview = previewArea ? sortedAreas.find((a) => a.code === previewArea) : undefined;
   useDocumentTitle(
     active ? (q.trim() ? `${q.trim()} · resultados` : "Resultados") : "Onde fazer o seu P1",
   );
@@ -334,337 +357,340 @@ export function Home() {
   };
 
   return (
-    <>
-      <section className={`wrap hero${active ? " compact" : ""}`} aria-label="Pesquisa">
-        <span className="eyebrow">Convencionados SNS</span>
-        <h1 className="display">
-          Onde fazer o seu P1.
-          <br />
-          <em>Perto de si, com convenção.</em>
-        </h1>
-        <p className="lede">
-          Escreva o exame tal como está na requisição, ou o código. Mostramos os prestadores com
-          convenção ativa, a partir da lista oficial, atualizada todos os meses.
-        </p>
+    <div
+      className={`shell ${loadError ? "plain-shell" : active ? "searching-shell" : "home"}${view === "map" ? " map-first" : ""}`}
+    >
+      <div className="pane">
+        <section className={`hero${active ? " compact" : ""}`} aria-label="Pesquisa">
+          <h1 className="display">
+            Onde fazer o seu P1.
+            <br />
+            <em>Perto de si, com convenção.</em>
+          </h1>
+          <p className="lede">
+            Escreva o exame tal como está na requisição, ou o código, e veja quem o faz pelo SNS.
+          </p>
 
-        <div className="search-area">
-          <form
-            className="searchbar"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit();
-            }}
-          >
-            <div className="field query">
-              <SearchIcon />
-              <div className="field-body">
-                <label htmlFor="q">Exame, código do P1 ou prestador</label>
-                <input
-                  ref={inputRef}
-                  id="q"
-                  type="search"
-                  placeholder="ecografia tiróide"
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setSuggestOpen(true);
-                    setActiveOption(-1);
-                  }}
-                  onKeyDown={onQueryKeyDown}
-                  onBlur={() => setSuggestOpen(false)}
-                  autoComplete="off"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={suggestions.length > 0}
-                  aria-controls="sugestoes"
-                  aria-activedescendant={
-                    suggestions[activeOption] ? `sugestao-${activeOption}` : undefined
-                  }
-                />
-              </div>
-              {pending && <span className="searching" aria-hidden="true" />}
-              {draft && !pending && (
-                <button
-                  type="button"
-                  className="clear"
-                  onClick={clearAll}
-                  aria-label="Limpar exame"
-                >
-                  <CloseIcon />
-                </button>
-              )}
-            </div>
-
-            <div className="field location">
-              <PinIcon />
-              {origin ? (
-                <>
-                  <div className="field-body">
-                    <span className="field-label">Perto de</span>
-                    <span className="loc-value" title={originLabel ?? undefined}>
-                      {originLabel}
-                    </span>
-                  </div>
+          <div className="search-area">
+            <form
+              className="searchbar"
+              action="/"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submit();
+              }}
+            >
+              <div className="field query">
+                <SearchIcon />
+                <div className="field-body">
+                  <label htmlFor="q">Exame, código do P1 ou prestador</label>
+                  <input
+                    ref={inputRef}
+                    id="q"
+                    name="q"
+                    type="search"
+                    placeholder="ecografia tiróide"
+                    value={draft}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      setSuggestOpen(true);
+                      setActiveOption(-1);
+                    }}
+                    onKeyDown={onQueryKeyDown}
+                    onBlur={() => setSuggestOpen(false)}
+                    autoComplete="off"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={suggestions.length > 0}
+                    aria-controls="sugestoes"
+                    aria-activedescendant={
+                      suggestions[activeOption] ? `sugestao-${activeOption}` : undefined
+                    }
+                  />
+                </div>
+                {pending && <span className="searching" aria-hidden="true" />}
+                {draft && !pending && (
                   <button
                     type="button"
                     className="clear"
-                    onClick={clearOrigin}
-                    aria-label="Remover localização"
+                    onClick={clearAll}
+                    aria-label="Limpar exame"
                   >
                     <CloseIcon />
                   </button>
-                </>
-              ) : (
-                <div className="field-body">
-                  <label htmlFor="cp">Código postal</label>
-                  <input
-                    id="cp"
-                    inputMode="numeric"
-                    placeholder="1000-001"
-                    value={cp}
-                    onChange={(e) => {
-                      setCp(e.target.value);
-                      if (
-                        geoError &&
-                        (!cpInvalid || isPostalCode(e.target.value) || !e.target.value)
-                      )
-                        showGeoError(null);
-                    }}
-                    onBlur={() => {
-                      if (cp.trim() && !isPostalCode(cp)) showGeoError(POSTAL_CODE_HELP, true);
-                    }}
-                    autoComplete="postal-code"
-                    aria-invalid={cpInvalid || undefined}
-                    aria-describedby={geoError ? "erro-local" : undefined}
-                  />
-                </div>
-              )}
-              <button
-                type="button"
-                className={`locate${geoBusy ? " busy" : ""}`}
-                onClick={locateByGps}
-                disabled={geoBusy}
-                aria-label="Usar a minha localização"
-                title="Usar a minha localização"
-              >
-                <CrosshairIcon />
-              </button>
-            </div>
+                )}
+              </div>
 
-            <button type="submit" className="btn primary" disabled={geoBusy}>
-              Pesquisar
-            </button>
-          </form>
-          {geoError && (
-            <p className="geo-error" id="erro-local" role="alert">
-              {geoError}
-            </p>
-          )}
-          <div
-            className="suggest"
-            id="sugestoes"
-            role="listbox"
-            aria-label="Sugestões"
-            hidden={suggestions.length === 0}
-          >
-            {suggestions.map((sg, i) => (
-              <button
-                type="button"
-                key={`${sg.kind}:${sg.text}`}
-                id={`sugestao-${i}`}
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === activeOption}
-                // mantém o foco no campo, para o clique chegar antes do blur
-                onPointerDown={(e) => e.preventDefault()}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => chooseSuggestion(sg.text)}
-              >
-                {sg.text}
-                <span className="kind">{sg.kind}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {!active && recents.length > 0 && (
-          <div className="recents">
-            <span>Recentes:</span>
-            {recents.map((r) => (
-              <button type="button" key={r} className="btn small" onClick={() => update({ q: r })}>
-                {r}
-              </button>
-            ))}
-          </div>
-        )}
-        {!active && (
-          <div className="examples">
-            <span>Experimente:</span>
-            {EXAMPLES.map((ex) => (
-              <button type="button" key={ex} onClick={() => update({ q: ex })}>
-                {ex}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {loadError && (
-        <section className="wrap" aria-label="Erro">
-          <LoadError detail={loadError} />
-        </section>
-      )}
-
-      {!loadError && !active && (
-        <section className="wrap intro" aria-label="Sobre">
-          <div className="tiles">
-            <div className="tile">
-              <span className="big">{total ? formatInt(total) : "—"}</span>
-              <h2 className="title-3">locais com convenção ativa</h2>
-              <p>
-                Moradas, contactos e lista de exames de cada local, tal como registados pela ACSS.
-              </p>
-            </div>
-            <div className="tile">
-              <span className="big">{snap.data?.areas.length ?? "—"}</span>
-              <h2 className="title-3">áreas de exame</h2>
-              <p>De análises clínicas a radiologia, cardiologia, endoscopia e medicina física.</p>
-            </div>
-            <div className="tile">
-              <span className="big">{snap.data?.version.slice(5).replace("-", "/") ?? "—"}</span>
-              <h2 className="title-3">data da lista</h2>
-              <p>
-                A lista é atualizada uma vez por mês e só publicada se passar nas verificações de
-                qualidade.
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <div className="section-head">
-              <h2 className="title-2">Ou comece por uma área</h2>
-              <p>Pode combinar várias áreas e depois adicionar a sua localização.</p>
-            </div>
-            <div className="areas-grid" style={{ marginTop: 16 }}>
-              {sortedAreas.map((a) => (
+              <div className="field location">
+                <PinIcon />
+                {origin ? (
+                  <>
+                    <div className="field-body">
+                      <span className="field-label">Perto de</span>
+                      <span className="loc-value" title={originLabel ?? undefined}>
+                        {originLabel}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="clear"
+                      onClick={clearOrigin}
+                      aria-label="Remover localização"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </>
+                ) : (
+                  <div className="field-body">
+                    <label htmlFor="cp">Código postal</label>
+                    <input
+                      id="cp"
+                      name="cp"
+                      inputMode="numeric"
+                      placeholder="1000-001"
+                      value={cp}
+                      onChange={(e) => {
+                        setCp(e.target.value);
+                        if (
+                          geoError &&
+                          (!cpInvalid || isPostalCode(e.target.value) || !e.target.value)
+                        )
+                          showGeoError(null);
+                      }}
+                      onBlur={() => {
+                        if (cp.trim() && !isPostalCode(cp)) showGeoError(POSTAL_CODE_HELP, true);
+                      }}
+                      autoComplete="postal-code"
+                      aria-invalid={cpInvalid || undefined}
+                      aria-describedby={geoError ? "erro-local" : undefined}
+                    />
+                  </div>
+                )}
                 <button
                   type="button"
-                  key={a.code}
-                  className="area-card"
-                  onClick={() => toggleArea(a.code)}
+                  className={`locate${geoBusy ? " busy" : ""}`}
+                  onClick={locateByGps}
+                  disabled={geoBusy}
+                  aria-label="Usar a minha localização"
+                  title="Usar a minha localização"
                 >
-                  <b>{a.name}</b>
-                  <span>{formatInt(areaCounts.get(a.code) ?? 0)}</span>
+                  <CrosshairIcon />
+                </button>
+              </div>
+
+              <button type="submit" className="btn primary" disabled={geoBusy}>
+                <SearchIcon />
+                <span>Pesquisar</span>
+              </button>
+            </form>
+            {geoError && (
+              <p className="geo-error" id="erro-local" role="alert">
+                {geoError}
+              </p>
+            )}
+            <div
+              className="suggest"
+              id="sugestoes"
+              role="listbox"
+              aria-label="Sugestões"
+              hidden={suggestions.length === 0}
+            >
+              {suggestions.map((sg, i) => (
+                <button
+                  type="button"
+                  key={`${sg.kind}:${sg.text}`}
+                  id={`sugestao-${i}`}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={i === activeOption}
+                  // mantém o foco no campo, para o clique chegar antes do blur
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => chooseSuggestion(sg.text)}
+                >
+                  {sg.text}
+                  <span className="kind">{sg.kind}</span>
                 </button>
               ))}
-              {!snap.data &&
-                [1, 2, 3, 4, 5, 6].map((i) => (
-                  <div key={i} className="skeleton" style={{ height: 52 }} />
-                ))}
             </div>
           </div>
-        </section>
-      )}
 
-      {!loadError && active && (
-        <section className="wrap results" aria-label="Resultados">
-          {code && (
-            <div className="code-hit">
-              <span className="mono">{code.convCode}</span>
-              <b>{code.description}</b>
-              <span className="hint">
-                área {code.areaCode}
-                {code.group ? ` · ${code.group}` : ""}
-              </span>
-              {code.price != null && (
-                <span className="price">preço conv. {formatEuro(code.price)}</span>
-              )}
+          {!active && recents.length > 0 && (
+            <div className="recents">
+              <span>Recentes:</span>
+              {recents.map((r) => (
+                <button
+                  type="button"
+                  key={r}
+                  className="btn small"
+                  onClick={() => update({ q: r })}
+                >
+                  {r}
+                </button>
+              ))}
             </div>
           )}
+          {!active && (
+            <div className="examples">
+              <span>Experimente:</span>
+              {EXAMPLES.map((ex) => (
+                <button type="button" key={ex} onClick={() => update({ q: ex })}>
+                  {ex}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
-          <fieldset className="chips">
-            <legend className="sr-only">Filtrar por área</legend>
-            {sortedAreas.map((a) => (
+        {!loadError && !active && (
+          <>
+            <section className="intro" aria-labelledby="areas-titulo">
+              <h2 className="title-2" id="areas-titulo">
+                Ou comece por uma área
+              </h2>
+              <div className="areas-grid">
+                {sortedAreas.map((a) => (
+                  <button
+                    type="button"
+                    key={a.code}
+                    className="area-row"
+                    onClick={() => toggleArea(a.code)}
+                    onPointerEnter={(e) => e.pointerType === "mouse" && setPreviewArea(a.code)}
+                    onPointerLeave={() => setPreviewArea(null)}
+                    onFocus={() => setPreviewArea(a.code)}
+                    onBlur={() => setPreviewArea(null)}
+                  >
+                    <b>{a.name}</b>
+                    <span>{formatInt(areaCounts.get(a.code) ?? 0)}</span>
+                  </button>
+                ))}
+                {sortedAreas.length === 0 &&
+                  Array.from({ length: 14 }, (_, i) => i).map((i) => (
+                    <div key={i} className="area-row" aria-hidden="true">
+                      <span className="skeleton" />
+                    </div>
+                  ))}
+              </div>
+            </section>
+          </>
+        )}
+
+        {loadError && (
+          <section className="results" aria-label="Erro">
+            <LoadError detail={loadError} />
+          </section>
+        )}
+
+        {!loadError && active && (
+          <section className="results" aria-label="Resultados">
+            {code && (
+              <div className="code-hit">
+                <span className="mono">{code.convCode}</span>
+                <b>{code.description}</b>
+                <span className="hint">
+                  área {code.areaCode}
+                  {code.group ? ` · ${code.group}` : ""}
+                </span>
+                {code.price != null && (
+                  <span className="price">preço conv. {formatEuro(code.price)}</span>
+                )}
+              </div>
+            )}
+
+            <h2 className="sr-only">Resultados da pesquisa</h2>
+            <div className="toolbar">
+              <span className="count" aria-live="polite" aria-atomic="true">
+                {!index
+                  ? "a carregar…"
+                  : `${formatInt(hits.length)} prestador${hits.length === 1 ? "" : "es"}`}{" "}
+                {index && q.trim().length >= 2 && <small>para “{q}”</small>}
+              </span>
               <button
                 type="button"
-                key={a.code}
-                className={`chip${areaCodes.has(a.code) ? " on" : ""}`}
-                onClick={() => toggleArea(a.code)}
-                aria-pressed={areaCodes.has(a.code)}
+                className={`btn small area-toggle${areaCodes.size > 0 ? " on" : ""}`}
+                aria-expanded={areasOpen}
+                aria-controls="filtro-areas"
+                onClick={() => setAreasOpen((o) => !o)}
               >
-                {a.name}
-                <span className="n">{formatInt(areaCounts.get(a.code) ?? 0)}</span>
+                {areaLabel} <ChevronIcon />
               </button>
-            ))}
-          </fieldset>
-
-          <h2 className="sr-only">Resultados da pesquisa</h2>
-          <div className="toolbar">
-            <span className="count" aria-live="polite" aria-atomic="true">
-              {!index
-                ? "a carregar…"
-                : `${formatInt(hits.length)} prestador${hits.length === 1 ? "" : "es"}`}{" "}
-              {index && q.trim().length >= 2 && <small>para “{q}”</small>}
-            </span>
-            <label className="control">
-              Ordenar
-              <select
-                id="sort"
-                value={sort}
-                onChange={(e) =>
-                  update({
-                    sort:
-                      e.target.value === (origin ? "distance" : "relevance")
-                        ? null
-                        : e.target.value,
-                  })
-                }
-              >
-                <option value="relevance">Relevância e atividade</option>
-                <option value="distance" disabled={!origin}>
-                  Distância
-                </option>
-                <option value="name">Nome</option>
-              </select>
-            </label>
-            {origin && (
               <label className="control">
-                Raio
+                <span className="sr-only">Ordenar</span>
                 <select
-                  id="raio"
-                  value={radiusKm}
-                  onChange={(e) => update({ raio: e.target.value === "0" ? null : e.target.value })}
+                  id="sort"
+                  value={sort}
+                  onChange={(e) =>
+                    update({
+                      sort:
+                        e.target.value === (origin ? "distance" : "relevance")
+                          ? null
+                          : e.target.value,
+                    })
+                  }
                 >
-                  <option value={0}>Qualquer</option>
-                  <option value={5}>5&nbsp;km</option>
-                  <option value={10}>10&nbsp;km</option>
-                  <option value={25}>25&nbsp;km</option>
-                  <option value={50}>50&nbsp;km</option>
+                  <option value="relevance">Por relevância</option>
+                  <option value="distance" disabled={!origin}>
+                    Por distância
+                  </option>
+                  <option value="name">Por nome</option>
                 </select>
               </label>
-            )}
-            <fieldset className="segmented">
-              <legend className="sr-only">Vista</legend>
-              <button
-                type="button"
-                className={view === "list" ? "on" : ""}
-                aria-pressed={view === "list"}
-                onClick={() => setView("list")}
-              >
-                Lista
-              </button>
-              <button
-                type="button"
-                className={view === "map" ? "on" : ""}
-                aria-pressed={view === "map"}
-                onClick={() => setView("map")}
-              >
-                Mapa
-              </button>
-            </fieldset>
-          </div>
+              {origin && (
+                <label className="control">
+                  <span className="sr-only">Raio</span>
+                  <select
+                    id="raio"
+                    value={radiusKm}
+                    onChange={(e) =>
+                      update({ raio: e.target.value === "0" ? null : e.target.value })
+                    }
+                  >
+                    <option value={0}>Qualquer distância</option>
+                    <option value={5}>Até 5&nbsp;km</option>
+                    <option value={10}>Até 10&nbsp;km</option>
+                    <option value={25}>Até 25&nbsp;km</option>
+                    <option value={50}>Até 50&nbsp;km</option>
+                  </select>
+                </label>
+              )}
+              <fieldset className="segmented">
+                <legend className="sr-only">Vista</legend>
+                <button
+                  type="button"
+                  className={view === "list" ? "on" : ""}
+                  aria-pressed={view === "list"}
+                  onClick={() => setView("list")}
+                >
+                  Lista
+                </button>
+                <button
+                  type="button"
+                  className={view === "map" ? "on" : ""}
+                  aria-pressed={view === "map"}
+                  onClick={() => setView("map")}
+                >
+                  Mapa
+                </button>
+              </fieldset>
+            </div>
+            <div id="filtro-areas" className="area-filter" hidden={!areasOpen}>
+              <fieldset className="chips">
+                <legend className="sr-only">Filtrar por área</legend>
+                {sortedAreas.map((a) => (
+                  <button
+                    type="button"
+                    key={a.code}
+                    className={`chip${areaCodes.has(a.code) ? " on" : ""}`}
+                    onClick={() => toggleArea(a.code)}
+                    aria-pressed={areaCodes.has(a.code)}
+                  >
+                    {a.name}
+                    <span className="n">{formatInt(areaCounts.get(a.code) ?? 0)}</span>
+                  </button>
+                ))}
+              </fieldset>
+            </div>
 
-          <div className={`split${view === "map" ? " map-first" : ""}`}>
             <div className="list">
               {!index && [1, 2, 3, 4].map((i) => <div key={i} className="skeleton" />)}
               {index && hits.length === 0 && (
@@ -684,6 +710,7 @@ export function Home() {
                 <Link
                   key={h.loc.id}
                   to={`/p/${h.loc.id}${providerQuery}`}
+                  state={{ origin }}
                   className={`card${hover === h.loc.id ? " hover" : ""}`}
                   onMouseEnter={() => setHover(h.loc.id)}
                   onMouseLeave={() => setHover(null)}
@@ -697,6 +724,16 @@ export function Home() {
                       </span>
                     )}
                   </div>
+                  {h.matchedValencias.length > 0 && (
+                    <div className="match-line">
+                      {h.matchedValencias.map((v, i) => (
+                        <span key={v}>
+                          {i > 0 ? " · " : ""}
+                          <mark>{v}</mark>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className="addr">
                     {h.loc.address.street}
                     {h.loc.address.postalCode ? ` · ${h.loc.address.postalCode}` : ""}{" "}
@@ -738,24 +775,16 @@ export function Home() {
                       {h.loc.signals.find((sg) => sg.tone === "warning")!.detail}
                     </div>
                   )}
-                  <div className="areas">
-                    {[...new Map(h.loc.conventions.map((c) => [c.area.code, c.area])).values()].map(
-                      (a) => (
+                  {h.matchedValencias.length === 0 && (
+                    <div className="areas">
+                      {[
+                        ...new Map(h.loc.conventions.map((c) => [c.area.code, c.area])).values(),
+                      ].map((a) => (
                         <span
                           key={a.code}
                           className={`area-pill${areaCodes.has(a.code) || code?.areaCode === a.code ? " match" : ""}`}
                         >
                           {a.name}
-                        </span>
-                      ),
-                    )}
-                  </div>
-                  {h.matchedValencias.length > 0 && (
-                    <div className="match-line">
-                      {h.matchedValencias.map((v, i) => (
-                        <span key={v}>
-                          {i > 0 ? " · " : ""}
-                          <mark>{v}</mark>
                         </span>
                       ))}
                     </div>
@@ -771,23 +800,43 @@ export function Home() {
                 </div>
               )}
             </div>
-            <section
-              className="map-wrap"
-              aria-label="Mapa dos resultados; os mesmos prestadores estão na lista"
-            >
-              <MapView
-                key={theme}
-                theme={theme}
-                locations={mapLocations}
-                origin={origin}
-                highlightId={hover}
-                onSelect={onSelect}
-                onHover={onHover}
-              />
-            </section>
-          </div>
+          </section>
+        )}
+      </div>
+
+      {!loadError && !active && (
+        <figure className="coverage">
+          <DotMap locations={snap.data?.locations ?? NO_LOCATIONS} area={previewArea} />
+          <figcaption>
+            <b>
+              {version
+                ? `${formatInt(previewArea ? (areaCounts.get(previewArea) ?? 0) : total)} locais`
+                : "A carregar…"}
+            </b>
+            <span>
+              {preview
+                ? preview.name
+                : version &&
+                  `com convenção ativa. Lista de ${formatDate(version)}, atualizada todos os meses.`}
+            </span>
+          </figcaption>
+        </figure>
+      )}
+      {!loadError && active && (
+        <section
+          className="stage"
+          aria-label="Mapa dos resultados; os mesmos prestadores estão na lista"
+        >
+          <LazyMap
+            theme={theme}
+            locations={mapLocations}
+            origin={origin}
+            highlightId={hover}
+            onSelect={onSelect}
+            onHover={onHover}
+          />
         </section>
       )}
-    </>
+    </div>
   );
 }

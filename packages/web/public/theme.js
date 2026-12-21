@@ -9,7 +9,14 @@
   const dark =
     pref === "dark" || (pref !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if (pref) document.documentElement.dataset.themePref = pref;
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", dark ? "#000000" : "#f5f5f7");
+    ?.setAttribute("content", dark ? "#0b1518" : "#ffffff");
+
+  // HTML de outra página (service worker) ou da página inicial quando já há pesquisa: esconder até a app arrancar
+  const page = document.querySelector('meta[name="x-prerendered"]')?.getAttribute("content");
+  const searching = location.pathname === "/" && /[?&](q|area|cp)=/.test(location.search);
+  if (page && (page !== location.pathname || searching))
+    document.documentElement.dataset.stale = "";
 })();

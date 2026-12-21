@@ -2,7 +2,7 @@ import { complaintPeriod, type QualityReport, type Snapshot } from "@sns-conv/sc
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PageSkeleton } from "../components/PageSkeleton";
-import { loadReport, loadSnapshot, useAsync } from "../data";
+import { loaded, loadReport, loadSnapshot, useAsync } from "../data";
 import { formatInt as fmt, formatPct } from "../format";
 import { useDocumentTitle } from "../theme";
 
@@ -107,8 +107,8 @@ function Bar({
 
 export function Quality() {
   useDocumentTitle("Qualidade dos dados");
-  const rep = useAsync(() => loadReport(), []);
-  const snap = useAsync(() => loadSnapshot(), []);
+  const rep = useAsync(() => loadReport(), [], loaded.report);
+  const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
   const [kind, setKind] = useState<string | null>(null);
   const [shownMax, setShownMax] = useState(25);
   const anomaliesByKind = useMemo(() => {
@@ -152,7 +152,6 @@ export function Quality() {
   return (
     <div className="wrap page data-page">
       <header className="prov-head">
-        <span className="eyebrow">Dados</span>
         <h1 className="title-1">Qualidade dos dados</h1>
         <p className="lede lede-sm">
           Snapshot gerado a {fmtDate(s.generatedAt)}. Os dados são atualizados uma vez por mês e

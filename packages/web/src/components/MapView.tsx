@@ -2,6 +2,7 @@ import type { Coords, Location } from "@sns-conv/schema";
 import type { FeatureCollection, Point } from "geojson";
 import maplibregl from "maplibre-gl";
 import { useEffect, useRef } from "react";
+import "maplibre-gl/dist/maplibre-gl.css";
 import type { Theme } from "../theme";
 
 const STYLES: Record<Theme, string> = {
@@ -51,9 +52,9 @@ export function MapView({
   const ready = useRef(false);
   const originMarker = useRef<maplibregl.Marker | null>(null);
   const prevHl = useRef<number | null>(null);
-  const accent = theme === "dark" ? "#2997ff" : "#0066cc";
-  const strong = theme === "dark" ? "#f5f5f7" : "#1d1d1f";
-  const halo = theme === "dark" ? "#000000" : "#ffffff";
+  const accent = theme === "dark" ? "#6ccbe0" : "#00667f";
+  const strong = theme === "dark" ? "#e9f1f3" : "#10262d";
+  const halo = theme === "dark" ? "#0b1518" : "#ffffff";
 
   useEffect(() => {
     if (!el.current || map.current) return;

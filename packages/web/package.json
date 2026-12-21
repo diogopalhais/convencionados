@@ -6,7 +6,7 @@
   "scripts": {
     "sync-data": "node scripts/sync-data.mjs",
     "dev": "pnpm run sync-data && vite",
-    "build": "pnpm run sync-data && tsc --noEmit && vite build",
+    "build": "pnpm run sync-data && tsc --noEmit && vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
     "deploy": "pnpm run build && wrangler deploy",
     "deploy:dry": "pnpm run build && wrangler deploy --dry-run",

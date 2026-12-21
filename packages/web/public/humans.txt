@@ -5,7 +5,7 @@ Código: https://github.com/diogopalhais/convencionados
 
 /* AGRADECIMENTOS */
 ACSS e SPMS (lista de convencionados), Portal da Transparência do SNS,
-Entidade Reguladora da Saúde, OpenFreeMap e OpenStreetMap, GEO API PT, Vercel (tipo de letra Geist).
+Entidade Reguladora da Saúde, OpenFreeMap e OpenStreetMap, GEO API PT, Braille Institute (tipo de letra Atkinson Hyperlegible).
 
 /* SITE */
 Última atualização dos dados: ver /qualidade
