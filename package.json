@@ -2,6 +2,7 @@
   "name": "sns-conv",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Onde fazer um P1 num prestador convencionado com o SNS",
   "packageManager": "pnpm@10.29.3",
   "scripts": {
