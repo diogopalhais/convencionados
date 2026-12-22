@@ -18,7 +18,8 @@ const SYNONYMS: Record<string, string[]> = {
   analises: ["bioquimica", "hematologia", "microbiologia", "laboratorio", "colheita"],
   sangue: ["analises", "bioquimica", "hematologia", "colheita"],
   eco: ["ecografia"],
-  ecografia: ["eco", "ecografias"],
+  // sem "eco": a pesquisa por prefixo levava a "ecocardiograma", que é outro exame
+  ecografia: ["ecografias"],
   fisioterapia: ["reabilitacao", "fisica"],
   colonoscopia: ["endoscopia"],
   endoscopia: ["endoscopia", "colonoscopia", "gastroscopia"],

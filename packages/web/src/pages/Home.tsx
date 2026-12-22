@@ -1,11 +1,20 @@
-import type { Coords, Location, McdtCode } from "@sns-conv/schema";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import type { Coords, Location, McdtCode, Signal } from "@sns-conv/schema";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { NOT_OFFICIAL } from "../brand";
 import { DotMap } from "../components/DotMap";
 import { ChevronIcon, CloseIcon, CrosshairIcon, PinIcon, SearchIcon } from "../components/icons";
-import { LazyMap } from "../components/LazyMap";
+import { useStage } from "../components/stage";
 import { loaded, loadMcdt, loadSnapshot, useAsync } from "../data";
-import { formatDate, formatEuro, formatInt, formatKm } from "../format";
+import { formatDate, formatEuro, formatInt, formatKm, formatPhone } from "../format";
 import {
   geocodePostalCode,
   getPosition,
@@ -15,7 +24,7 @@ import {
 } from "../geo";
 import { findMcdtCode, type Hit, Index, stripAccents } from "../search";
 import { early, readSummary } from "../static-page";
-import { useDocumentTitle, useTheme } from "../theme";
+import { useDocumentTitle } from "../theme";
 
 const DEBOUNCE_MS = 320;
 const RECENTS_KEY = "sns-conv-recents";
@@ -24,6 +33,25 @@ const PAGE = 40;
 const EXAMPLES = ["ecografia tiróide", "TAC", "análises clínicas", "holter", "748.0"];
 const NO_LOCATIONS: Location[] = [];
 type Sort = "relevance" | "distance" | "name";
+
+/** Localização de cada entrada do histórico, só em memória: ao voltar da ficha, a lista é a mesma. */
+const places = new Map<string, Pick<FinderState, "origin" | "originLabel">>();
+
+/** O que passa para a ficha e volta de lá. A localização nunca vai no endereço. */
+export interface FinderState {
+  origin?: Coords | null;
+  originLabel?: string | null;
+  /** pesquisa de onde a pessoa veio, com o "?" */
+  from?: string;
+}
+
+/** Na lista só entra o que distingue um local: um aviso, ou então um ponto a favor. */
+function cardNote(signals: Signal[]): Signal | undefined {
+  return (
+    signals.find((s) => s.tone === "warning") ??
+    signals.find((s) => s.code === "few-complaints" || s.code === "praised")
+  );
+}
 
 /** Falha a carregar a lista: mensagem em linguagem simples e um botão para tentar de novo. */
 export function LoadError({ detail }: { detail: string }) {
@@ -48,9 +76,11 @@ export function Home() {
   const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
   const mcdt = useAsync(() => loadMcdt(), []);
   const loadError = snap.error ?? mcdt.error ?? null;
-  const { theme } = useTheme();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const setScene = useStage();
+  const location = useLocation();
+  const back = (location.state as FinderState | null) ?? places.get(location.key);
 
   // estado da pesquisa vive no URL (partilhável); o input tem um rascunho com debounce
   const q = params.get("q") ?? "";
@@ -67,9 +97,19 @@ export function Home() {
     [snap.data],
   );
   const [pending, setPending] = useState(false);
-  const [origin, setOrigin] = useState<Coords | null>(null);
-  const [originLabel, setOriginLabel] = useState<string | null>(null);
+  const [origin, setOrigin] = useState<Coords | null>(back?.origin ?? null);
+  const [originLabel, setOriginLabel] = useState<string | null>(back?.originLabel ?? null);
   const [cp, setCp] = useState(early.cp);
+  useEffect(() => {
+    places.set(location.key, { origin, originLabel });
+  }, [location.key, origin, originLabel]);
+  // o logótipo leva à página inicial: sai também a localização, que não está no endereço
+  useEffect(() => {
+    if (location.search || (location.state as FinderState | null)?.origin !== null) return;
+    setOrigin(null);
+    setOriginLabel(null);
+    setCp("");
+  }, [location]);
   const [geoBusy, setGeoBusy] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   /** erro do campo do código postal (o outro caso é o GPS, que não é culpa do campo) */
@@ -81,7 +121,6 @@ export function Home() {
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [activeOption, setActiveOption] = useState(-1);
   const [areasOpen, setAreasOpen] = useState(false);
-  const [view, setView] = useState<"list" | "map">("list");
   const [hover, setHover] = useState<number | null>(null);
   /** área sob o ponteiro ou o foco: acende os pontos dela no mapa da página inicial */
   const [previewArea, setPreviewArea] = useState<string | null>(null);
@@ -96,14 +135,15 @@ export function Home() {
 
   const update = useCallback(
     (patch: Record<string, string | null>) => {
-      const next = new URLSearchParams(params);
+      // do endereço atual e não de `params`: o GPS responde tarde e apagava o que se escreveu entretanto
+      const next = new URLSearchParams(window.location.search);
       for (const [k, v] of Object.entries(patch)) {
         if (v) next.set(k, v);
         else next.delete(k);
       }
       setParams(next, { replace: true });
     },
-    [params, setParams],
+    [setParams],
   );
 
   // debounce: o URL (e a lista) só mudam quando o utilizador para de escrever
@@ -281,17 +321,33 @@ export function Home() {
     const str = p.toString();
     return str ? `?${str}` : "";
   })();
+  const search = params.toString();
+  const state = useMemo<FinderState>(
+    () => ({ origin, originLabel, from: search ? `?${search}` : "" }),
+    [origin, originLabel, search],
+  );
   const onSelect = useCallback(
-    (id: number) => navigate(`/p/${id}${providerQuery}`, { state: { origin } }),
-    [navigate, providerQuery, origin],
+    (id: number) => navigate(`/p/${id}${providerQuery}`, { state }),
+    [navigate, providerQuery, state],
   );
   const onHover = useCallback((id: number | null) => setHover(id), []);
   const mapLocations = useMemo(() => hits.map((h) => h.loc), [hits]);
+  const showMap = active && !loadError;
+  useLayoutEffect(() => {
+    setScene(() =>
+      showMap
+        ? { locations: mapLocations, origin, focus: null, highlightId: null, onSelect, onHover }
+        : null,
+    );
+  }, [setScene, showMap, mapLocations, origin, onSelect, onHover]);
+  useEffect(() => {
+    setScene((s) => (s ? { ...s, highlightId: hover } : s));
+  }, [setScene, hover]);
   const total = snap.data?.counts.locations ?? summary?.total ?? 0;
   const version = snap.data?.version ?? summary?.version;
   const preview = previewArea ? sortedAreas.find((a) => a.code === previewArea) : undefined;
   useDocumentTitle(
-    active ? (q.trim() ? `${q.trim()} · resultados` : "Resultados") : "Onde fazer o seu P1",
+    active ? (q.trim() ? `${q.trim()}, resultados` : "Resultados") : "Onde fazer os exames do SNS",
   );
 
   // recentes: guardar pesquisas com resultados
@@ -357,19 +413,10 @@ export function Home() {
   };
 
   return (
-    <div
-      className={`shell ${loadError ? "plain-shell" : active ? "searching-shell" : "home"}${view === "map" ? " map-first" : ""}`}
-    >
+    <>
       <div className="pane">
         <section className={`hero${active ? " compact" : ""}`} aria-label="Pesquisa">
-          <h1 className="display">
-            Onde fazer o seu P1.
-            <br />
-            <em>Perto de si, com convenção.</em>
-          </h1>
-          <p className="lede">
-            Escreva o exame tal como está na requisição, ou o código, e veja quem o faz pelo SNS.
-          </p>
+          <h1 className="display">Encontre onde fazer os exames do SNS</h1>
 
           <div className="search-area">
             <form
@@ -519,12 +566,7 @@ export function Home() {
             <div className="recents">
               <span>Recentes:</span>
               {recents.map((r) => (
-                <button
-                  type="button"
-                  key={r}
-                  className="btn small"
-                  onClick={() => update({ q: r })}
-                >
+                <button type="button" key={r} onClick={() => update({ q: r })}>
                   {r}
                 </button>
               ))}
@@ -532,7 +574,7 @@ export function Home() {
           )}
           {!active && (
             <div className="examples">
-              <span>Experimente:</span>
+              <span>Por exemplo:</span>
               {EXAMPLES.map((ex) => (
                 <button type="button" key={ex} onClick={() => update({ q: ex })}>
                   {ex}
@@ -540,13 +582,19 @@ export function Home() {
               ))}
             </div>
           )}
+          {!active && (
+            <p className="hero-note">
+              Escreva o exame como está na requisição (P1). Mostramos os locais com convenção, os
+              mais próximos primeiro. {NOT_OFFICIAL}
+            </p>
+          )}
         </section>
 
         {!loadError && !active && (
           <>
             <section className="intro" aria-labelledby="areas-titulo">
               <h2 className="title-2" id="areas-titulo">
-                Ou comece por uma área
+                Por área
               </h2>
               <div className="areas-grid">
                 {sortedAreas.map((a) => (
@@ -589,7 +637,7 @@ export function Home() {
                 <b>{code.description}</b>
                 <span className="hint">
                   área {code.areaCode}
-                  {code.group ? ` · ${code.group}` : ""}
+                  {code.group ? `, ${code.group}` : ""}
                 </span>
                 {code.price != null && (
                   <span className="price">preço conv. {formatEuro(code.price)}</span>
@@ -597,14 +645,14 @@ export function Home() {
               </div>
             )}
 
-            <h2 className="sr-only">Resultados da pesquisa</h2>
+            <h2 className="count" aria-live="polite" aria-atomic="true">
+              {!index
+                ? "A carregar…"
+                : `${formatInt(hits.length)} ${hits.length === 1 ? "local" : "locais"}`}
+              {index && radiusKm > 0 && ` até ${radiusKm} km`}
+              {index && q.trim().length >= 2 && <small> para “{q}”</small>}
+            </h2>
             <div className="toolbar">
-              <span className="count" aria-live="polite" aria-atomic="true">
-                {!index
-                  ? "a carregar…"
-                  : `${formatInt(hits.length)} prestador${hits.length === 1 ? "" : "es"}`}{" "}
-                {index && q.trim().length >= 2 && <small>para “{q}”</small>}
-              </span>
               <button
                 type="button"
                 className={`btn small area-toggle${areaCodes.size > 0 ? " on" : ""}`}
@@ -653,25 +701,6 @@ export function Home() {
                   </select>
                 </label>
               )}
-              <fieldset className="segmented">
-                <legend className="sr-only">Vista</legend>
-                <button
-                  type="button"
-                  className={view === "list" ? "on" : ""}
-                  aria-pressed={view === "list"}
-                  onClick={() => setView("list")}
-                >
-                  Lista
-                </button>
-                <button
-                  type="button"
-                  className={view === "map" ? "on" : ""}
-                  aria-pressed={view === "map"}
-                  onClick={() => setView("map")}
-                >
-                  Mapa
-                </button>
-              </fieldset>
             </div>
             <div id="filtro-areas" className="area-filter" hidden={!areasOpen}>
               <fieldset className="chips">
@@ -706,91 +735,86 @@ export function Home() {
                   </button>
                 </div>
               )}
-              {hits.slice(0, visible).map((h) => (
-                <Link
-                  key={h.loc.id}
-                  to={`/p/${h.loc.id}${providerQuery}`}
-                  state={{ origin }}
-                  className={`card${hover === h.loc.id ? " hover" : ""}`}
-                  onMouseEnter={() => setHover(h.loc.id)}
-                  onMouseLeave={() => setHover(null)}
-                >
-                  <div className="card-top">
-                    <h3>{h.loc.name}</h3>
-                    {h.distanceKm != null && <span className="dist">{formatKm(h.distanceKm)}</span>}
-                    {origin && h.distanceKm == null && (
-                      <span className="dist none" title="sem coordenadas na fonte">
-                        sem localização
-                      </span>
-                    )}
-                  </div>
-                  {h.matchedValencias.length > 0 && (
-                    <div className="match-line">
-                      {h.matchedValencias.map((v, i) => (
-                        <span key={v}>
-                          {i > 0 ? " · " : ""}
-                          <mark>{v}</mark>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="addr">
-                    {h.loc.address.street}
-                    {h.loc.address.postalCode ? ` · ${h.loc.address.postalCode}` : ""}{" "}
-                    {h.loc.address.locality ?? ""}
-                    {h.loc.address.municipalityName &&
-                    h.loc.address.municipalityName !== h.loc.address.locality
-                      ? `, ${h.loc.address.municipalityName}`
-                      : ""}
-                    {h.loc.coordsSource === "approx" && (
-                      <span className="approx" title="Localização aproximada pelo código postal">
-                        ≈
-                      </span>
-                    )}
-                  </div>
-                  <div className="tags">
-                    {(h.matchedValencias.length > 0 ||
-                      (code &&
-                        h.loc.conventions.some((c) =>
-                          c.valencias.some((v) => v.convCodes.includes(code.convCode)),
-                        ))) && <span className="tag positive">Exame confirmado</span>}
-                    {h.loc.signals
-                      .filter((sg) => sg.tone === "warning")
-                      .slice(0, 1)
-                      .map((sg) => (
-                        <span key={sg.code} className="tag warning">
-                          {sg.label}
-                        </span>
-                      ))}
-                    <span className="facts-line">
-                      {h.loc.signals
-                        .filter((sg) => sg.tone === "positive" || sg.code === "high-volume")
-                        .slice(0, 3)
-                        .map((sg) => sg.label)
-                        .join(" · ")}
+              {hits.slice(0, visible).map((h, i) => {
+                const { address, phones, signals, conventions } = h.loc;
+                const nearest = i === 0 && sort === "distance" && h.distanceKm != null;
+                const note = cardNote(signals);
+                const byCode =
+                  code !== null &&
+                  conventions.some((c) =>
+                    c.valencias.some((v) => v.convCodes.includes(code.convCode)),
+                  );
+                const does = h.matchedValencias.length
+                  ? h.matchedValencias.join("; ")
+                  : byCode
+                    ? code.description
+                    : null;
+                // encontrado por um termo próximo, sem o exame escrito na lista nem no nome do local
+                const name = stripAccents(h.loc.name).toLowerCase();
+                const unsure =
+                  !does &&
+                  q.trim().length >= 2 &&
+                  !stripAccents(q)
+                    .toLowerCase()
+                    .split(/\s+/)
+                    .some((w) => w.length > 2 && name.includes(w));
+                return (
+                  <article
+                    key={h.loc.id}
+                    className={`card${nearest ? " nearest" : ""}${hover === h.loc.id ? " hover" : ""}`}
+                    onMouseEnter={() => setHover(h.loc.id)}
+                    onMouseLeave={() => setHover(null)}
+                  >
+                    <span className="rank" aria-hidden="true">
+                      {i + 1}
                     </span>
-                  </div>
-                  {h.loc.signals.find((sg) => sg.tone === "warning") && (
-                    <div className="warn-note">
-                      {h.loc.signals.find((sg) => sg.tone === "warning")!.detail}
+                    {nearest && (
+                      <p className="kicker">O mais perto{unsure && ", confirme se faz o exame"}</p>
+                    )}
+                    {h.distanceKm != null ? (
+                      <p className="dist">{formatKm(h.distanceKm)}</p>
+                    ) : (
+                      origin && <p className="dist none">sem localização</p>
+                    )}
+                    <div className="card-body">
+                      <h3>
+                        <Link to={`/p/${h.loc.id}${providerQuery}`} state={state}>
+                          {h.loc.name}
+                        </Link>
+                      </h3>
+                      <p className="addr">
+                        {address.street}
+                        {address.postalCode && (
+                          <>
+                            , <span className="nowrap">{address.postalCode}</span>
+                          </>
+                        )}{" "}
+                        {address.locality ?? ""}
+                        {address.municipalityName && address.municipalityName !== address.locality
+                          ? `, ${address.municipalityName}`
+                          : ""}
+                        {h.loc.coordsSource === "approx" && " (localização aproximada)"}
+                      </p>
+                      {does ? (
+                        <p className="does">Faz: {does}</p>
+                      ) : (
+                        <p className="does">
+                          {[
+                            ...new Map(conventions.map((c) => [c.area.code, c.area.name])).values(),
+                          ].join(", ")}
+                        </p>
+                      )}
+                      {note && <p className={`fact ${note.tone}`}>{note.label}</p>}
                     </div>
-                  )}
-                  {h.matchedValencias.length === 0 && (
-                    <div className="areas">
-                      {[
-                        ...new Map(h.loc.conventions.map((c) => [c.area.code, c.area])).values(),
-                      ].map((a) => (
-                        <span
-                          key={a.code}
-                          className={`area-pill${areaCodes.has(a.code) || code?.areaCode === a.code ? " match" : ""}`}
-                        >
-                          {a.name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </Link>
-              ))}
+                    {phones[0] && (
+                      <a className="tel" href={`tel:+351${phones[0]}`}>
+                        {formatPhone(phones[0])}
+                        {nearest && <span>Ligar</span>}
+                      </a>
+                    )}
+                  </article>
+                );
+              })}
               {hits.length > visible && (
                 <div className="more">
                   <button type="button" className="btn" onClick={showMore}>
@@ -812,31 +836,11 @@ export function Home() {
               {version
                 ? `${formatInt(previewArea ? (areaCounts.get(previewArea) ?? 0) : total)} locais`
                 : "A carregar…"}
-            </b>
-            <span>
-              {preview
-                ? preview.name
-                : version &&
-                  `com convenção ativa. Lista de ${formatDate(version)}, atualizada todos os meses.`}
-            </span>
+            </b>{" "}
+            {preview ? preview.name : version && `na lista de ${formatDate(version)}`}
           </figcaption>
         </figure>
       )}
-      {!loadError && active && (
-        <section
-          className="stage"
-          aria-label="Mapa dos resultados; os mesmos prestadores estão na lista"
-        >
-          <LazyMap
-            theme={theme}
-            locations={mapLocations}
-            origin={origin}
-            highlightId={hover}
-            onSelect={onSelect}
-            onHover={onHover}
-          />
-        </section>
-      )}
-    </div>
+    </>
   );
 }

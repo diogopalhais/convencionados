@@ -1,4 +1,4 @@
-<p><a href="https://convencionados.xyz"><img alt="Convencionados. Onde fazer o seu P1, perto de si, com convenção." src="packages/web/public/og.png"></a></p>
+<p><a href="https://convencionados.xyz"><img alt="Convencionados. Encontre onde fazer os exames do SNS." src="packages/web/public/og.png"></a></p>
 
 # Convencionados
 

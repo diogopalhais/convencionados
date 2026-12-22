@@ -16,12 +16,11 @@ export default defineConfig({
         description:
           "Onde fazer o seu P1, perto de si e com convenção. Prestadores convencionados com o SNS. Projeto independente, não oficial.",
         lang: "pt-PT",
-        theme_color: "#ffffff",
-        background_color: "#ffffff",
+        theme_color: "#c5e2e8",
+        background_color: "#c5e2e8",
         display: "standalone",
         start_url: "/",
         icons: [
-          { src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
           { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
           { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
           {

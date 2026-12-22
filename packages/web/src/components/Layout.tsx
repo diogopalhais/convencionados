@@ -1,43 +1,53 @@
-import { NavLink, Outlet } from "react-router";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigationType } from "react-router";
 import { BRAND, NOT_OFFICIAL } from "../brand";
 import { loaded, loadSnapshot, useAsync } from "../data";
-import { formatInt } from "../format";
+import { formatDate } from "../format";
 import { useTheme } from "../theme";
 import { AutoIcon, MoonIcon, SunIcon } from "./icons";
+import { MapStage } from "./MapStage";
+import { type Scene, StageContext } from "./stage";
 
 export function Layout() {
   const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
   const { theme, pref, cycle } = useTheme();
   const prefLabel =
     pref === "system" ? "a seguir o sistema" : pref === "light" ? "claro" : "escuro";
+  // pesquisa e ficha partilham um painel e um mapa, que não sai do ecrã entre as duas
+  const { pathname } = useLocation();
+  const local = pathname.startsWith("/p/");
+  const finder = pathname === "/" || local;
+  const [scene, setScene] = useState<Scene | null>(null);
+  useEffect(() => {
+    if (!finder) setScene(null);
+  }, [finder]);
+  // página nova começa no topo; ao voltar atrás, o navegador repõe a posição
+  const navigation = useNavigationType();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só quando muda a página
+  useLayoutEffect(() => {
+    if (navigation !== "POP") window.scrollTo(0, 0);
+  }, [pathname]);
+  const idle = finder && !local && !scene;
   return (
-    <div className="app">
+    <div className={`app${finder ? " finder" : ""}${idle ? " idle" : ""}`}>
       <a className="skip-link" href="#conteudo">
         Saltar para o conteúdo
       </a>
       <header className="topbar">
         <div className="topbar-inner">
-          <NavLink to="/" className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M12 1a9 9 0 0 0-9 9c0 6 7.7 12.2 8.5 12.8a.8.8 0 0 0 1 0C13.3 22.2 21 16 21 10a9 9 0 0 0-9-9zm-1.5 4.5h3v3h3v3h-3v3h-3v-3h-3v-3h3z"
-                />
-              </svg>
-            </span>
+          <NavLink to="/" state={{ origin: null }} className="brand">
+            <svg className="brand-mark" viewBox="0 0 256 256" aria-hidden="true">
+              <path d="M246.66 80A128 128 0 0 0 0 128V232A24 24 0 0 0 24 256H128A128 128 0 0 0 246.66 176H170.33A64 64 0 1 1 170.33 80Z" />
+              <circle cx="224" cy="128" r="32" />
+            </svg>
             <span className="brand-name">{BRAND}</span>
           </NavLink>
           <nav className="nav" aria-label="Principal">
-            <NavLink to="/" end>
-              Pesquisar
-            </NavLink>
+            {!finder && (
+              <NavLink to="/" state={{ origin: null }} end>
+                Pesquisar
+              </NavLink>
+            )}
             <NavLink to="/qualidade">Dados</NavLink>
           </nav>
           <button
@@ -52,8 +62,11 @@ export function Layout() {
         </div>
       </header>
       <main id="conteudo" tabIndex={-1}>
-        <Outlet />
+        <StageContext value={setScene}>
+          <Outlet />
+        </StageContext>
       </main>
+      {finder && !idle && <MapStage scene={scene} />}
       <footer className="footer">
         <div className="footer-inner">
           <div>
@@ -72,8 +85,7 @@ export function Layout() {
             <b>Dados</b>
             {snap.data ? (
               <p>
-                Snapshot {snap.data.version} · {formatInt(snap.data.counts.locations)} locais ·{" "}
-                {formatInt(snap.data.counts.entities)} entidades
+                Lista de {formatDate(snap.data.version)}
                 <br />
                 <NavLink to="/qualidade">Relatório de qualidade</NavLink>
               </p>
@@ -91,7 +103,7 @@ export function Layout() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                ACSS · Rede de Prestadores Convencionados
+                ACSS, Rede de Prestadores Convencionados
               </a>
               <br />
               <a href="https://transparencia.sns.gov.pt/" target="_blank" rel="noopener noreferrer">
@@ -103,7 +115,7 @@ export function Layout() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                SNS 24 · marcação de exames
+                SNS 24, marcação de exames
               </a>
               <br />
               <a
@@ -111,7 +123,7 @@ export function Layout() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                ERS · Reclamações em números
+                ERS, Reclamações em números
               </a>
             </p>
           </div>
