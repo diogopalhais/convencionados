@@ -2,7 +2,7 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import { BRAND } from "./brand";
 
 export type Theme = "light" | "dark";
-/** Preferência guardada: seguir o sistema (HIG) ou forçar um modo. */
+/** Preferência guardada. Sem escolha, o site é escuro; também pode ser claro ou seguir o sistema. */
 export type ThemePref = "system" | Theme;
 const KEY = "sns-conv-theme";
 
@@ -11,12 +11,12 @@ interface ThemeCtx {
   theme: Theme;
   pref: ThemePref;
   setPref: (p: ThemePref) => void;
-  /** sistema → claro → escuro → sistema */
+  /** escuro → claro → sistema → escuro */
   cycle: () => void;
 }
 const Ctx = createContext<ThemeCtx>({
-  theme: "light",
-  pref: "system",
+  theme: "dark",
+  pref: "dark",
   setPref: () => {},
   cycle: () => {},
 });
@@ -24,9 +24,9 @@ const Ctx = createContext<ThemeCtx>({
 function readStored(): ThemePref {
   try {
     const v = localStorage.getItem(KEY);
-    return v === "dark" || v === "light" ? v : "system";
+    return v === "system" || v === "light" ? v : "dark";
   } catch {
-    return "system";
+    return "dark";
   }
 }
 function systemTheme(): Theme {
@@ -51,7 +51,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute("content", theme === "dark" ? "#0a2a33" : "#c5e2e8");
     try {
-      if (pref === "system") localStorage.removeItem(KEY);
+      if (pref === "dark") localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, pref);
     } catch {
       /* armazenamento indisponível: a preferência fica só nesta sessão */
@@ -62,7 +62,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       theme,
       pref,
       setPref,
-      cycle: () => setPref((p) => (p === "system" ? "light" : p === "light" ? "dark" : "system")),
+      cycle: () => setPref((p) => (p === "dark" ? "light" : p === "light" ? "system" : "dark")),
     }),
     [theme, pref],
   );

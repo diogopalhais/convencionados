@@ -7,7 +7,7 @@
     /* armazenamento indisponível */
   }
   const dark =
-    pref === "dark" || (pref !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+    pref === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : pref !== "light";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   if (pref) document.documentElement.dataset.themePref = pref;
   document

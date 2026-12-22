@@ -10,7 +10,7 @@ import { type Scene, StageContext } from "./stage";
 
 export function Layout() {
   const snap = useAsync(() => loadSnapshot(), [], loaded.snapshot);
-  const { theme, pref, cycle } = useTheme();
+  const { pref, cycle } = useTheme();
   const prefLabel =
     pref === "system" ? "a seguir o sistema" : pref === "light" ? "claro" : "escuro";
   // pesquisa e ficha partilham um painel e um mapa, que não sai do ecrã entre as duas
@@ -57,7 +57,8 @@ export function Layout() {
             aria-label={`Aparência: ${prefLabel}. Mudar`}
             title={`Aparência: ${prefLabel}`}
           >
-            {pref === "system" ? <AutoIcon /> : theme === "dark" ? <SunIcon /> : <MoonIcon />}
+            {/* o ícone mostra o que vem a seguir */}
+            {pref === "dark" ? <SunIcon /> : pref === "light" ? <AutoIcon /> : <MoonIcon />}
           </button>
         </div>
       </header>

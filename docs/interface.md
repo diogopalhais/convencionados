@@ -1,9 +1,9 @@
 # Interface
 
-Uma requisição em cima de um mapa: fundo azul-claro (`#c5e2e8`), folhas brancas de cantos retos, traços
-de 2 px e tipografia muito grande onde está a resposta (a distância do local mais perto, o número de
-telefone). Cores com função: petróleo (`#00667f`) é a ação, coral (`#c2441f`) é o local encontrado,
-âmbar (`#844a00`) é aviso. Não há verde nem vermelho a classificar locais, por decisão de produto. Tipografia
+Uma requisição em cima de um mapa: fundo azul-petróleo escuro (`#0a2a33`), folhas mais claras (`#11404d`)
+de cantos retos, traços de 2 px e tipografia muito grande onde está a resposta (a distância do local mais perto, o número de
+telefone). Cores com função: azul (`#7fd3e6`) é a ação, coral (`#ff8a63`) é o local encontrado,
+âmbar (`#f6bd69`) é aviso. No tema claro: fundo `#c5e2e8`, folhas brancas, `#00667f`, `#c2441f` e `#844a00`. Não há verde nem vermelho a classificar locais, por decisão de produto. Tipografia
 Atkinson Hyperlegible Next, desenhada pelo Braille Institute para pessoas com baixa visão, alojada
 localmente; texto a 17 px, nada abaixo de 14 px fora do mapa.
 
@@ -19,7 +19,8 @@ A página inicial tem a pergunta, a pesquisa e as áreas à esquerda e Portugal 
 área acende os pontos dela. As ilhas não aparecem no desenho, mas contam nos números. É SVG, para a
 página inicial não carregar o mapa real.
 
-O tema segue o sistema por defeito, com escolha na barra (guardada em `localStorage`). O mapa usa o estilo
+O tema escuro é o de origem. O botão da barra muda para claro ou para seguir o sistema, e a escolha fica em
+`localStorage`. O mapa usa o estilo
 `positron` do OpenFreeMap, pintado com as cores do site nos dois temas (`map-style.ts`). Não há resultados
 antes de uma intenção explícita (texto, área ou localização). A escrita tem debounce de 320 ms e o estado
 da pesquisa vive no URL (`q`, `area`, `cp`, `sort`, `raio`). A localização do GPS nunca vai no URL: fica em
@@ -42,8 +43,8 @@ Revisão feita contra o texto das HIG (Accessibility, Layout, Typography, Color,
 Searching, Text fields, Buttons, Feedback, Loading, Lists and tables, Segmented controls, Writing,
 Maps). Implementado: escala tipográfica em `rem` com raiz de 17 px e mínimo de 14 px (o texto
 escala com a preferência do utilizador, testado a 200%); alvos de toque de 44 px e 10 px entre
-controlos em ecrãs de toque (`pointer: coarse`); aparência a seguir o sistema por defeito, com
-override claro/escuro no botão da barra (ciclo sistema → claro → escuro); título do documento por
+controlos em ecrãs de toque (`pointer: coarse`); aparência escura por defeito, uma
+exceção às HIG por decisão de produto, com escolha no botão da barra (ciclo escuro → claro → sistema); título do documento por
 página; explicação do aviso visível no cartão, sem depender de hover; pesquisas recentes e
 sugestões (áreas e exames da tabela MCDT) enquanto se escreve; linguagem para utentes nas linhas
 de decisão ("vale em todo o país", "exames pedidos pelo SNS"); indicação visível nos links que
