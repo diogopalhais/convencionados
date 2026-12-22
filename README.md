@@ -12,6 +12,8 @@ código, veja os prestadores com convenção mais perto de si e ligue para marca
 Projeto independente. Não é um serviço oficial do SNS, da ACSS, da SPMS ou do Ministério da Saúde.
 Confirme sempre junto do prestador.
 
+<img alt="Resultados de ecografia perto de Coimbra: a lista à esquerda, com o local mais perto em destaque, e o mapa à direita." src="docs/resultados.png">
+
 ## Correr localmente
 
 Precisa de [Node.js](https://nodejs.org) 24 e [pnpm](https://pnpm.io) 10.
