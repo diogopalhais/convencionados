@@ -1,5 +1,6 @@
 import type { Location } from "@sns-conv/schema";
 import { type CSSProperties, memo, useEffect, useMemo, useRef, useState } from "react";
+import { NEIGHBOURS, PORTUGAL } from "../land";
 
 /** Portugal continental; as unidades do desenho são quilómetros. */
 const WEST = -9.56;
@@ -98,6 +99,8 @@ export const DotMap = memo(function DotMap({ locations, area }: Props) {
       viewBox={`-5 -5 ${WIDTH + 10} ${HEIGHT + 10}`}
       aria-hidden="true"
     >
+      <path className="land-2" d={NEIGHBOURS} />
+      <path className="land" d={PORTUGAL} />
       {dots.map((d) => (
         <circle
           key={d.key}

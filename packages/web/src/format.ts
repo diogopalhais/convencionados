@@ -19,3 +19,8 @@ export function formatKm(km: number): string {
 /** Data ISO (aaaa-mm-dd) por extenso, sem depender do fuso horário. */
 export const formatDate = (iso: string) =>
   new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso));
+
+export const formatPhone = (p: string) => p.replace(/^(\d{3})(\d{3})(\d{3})$/, "$1 $2 $3");
+
+/** "10 000" nunca parte entre linhas. */
+export const joinNumbers = (s: string) => s.replace(/(\d) (?=\d{3}\b)/g, "$1\u00a0");

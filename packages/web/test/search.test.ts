@@ -28,6 +28,18 @@ describe("Index.search", () => {
     expect(hits[0]?.matchedValencias.length).toBeGreaterThan(0);
   });
 
+  it("'ecografia' não traz quem só faz ecocardiogramas", () => {
+    const hits = index.search({
+      query: "ecografia",
+      areaCodes: new Set(),
+      origin: null,
+      limit: 3000,
+    });
+    expect(hits.length).toBeGreaterThan(200);
+    const heart = hits.flatMap((h) => h.matchedValencias).filter((v) => !/ecografia|eco-/i.test(v));
+    expect(heart.filter((v) => /ecocardio/i.test(v))).toEqual([]);
+  });
+
   it("sinónimos: 'TAC' encontra quem só escreve 'TC' ou 'Tomografia'", () => {
     const hits = index.search({ query: "TAC", areaCodes: new Set(), origin: null });
     expect(hits.length).toBeGreaterThan(30);

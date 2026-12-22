@@ -1,0 +1,24 @@
+{
+  "name": "Convencionados",
+  "label": "A5 · C alfinete",
+  "tagline": "Onde fazer o seu P1, perto de si",
+  "mark": "mark-a5.svg",
+  "out": "..",
+  "font": "AtkinsonHyperlegibleNext-650.ttf",
+  "palette": {
+    "fg": "#00667F",
+    "bg": "#FFFFFF",
+    "accent": "#D9532C",
+    "dark": {
+      "fg": "#6CCBE0",
+      "bg": "#0B1518",
+      "accent": "#FF8A63"
+    }
+  },
+  "appIcon": {
+    "tile": "#00667F",
+    "fg": "#FFFFFF",
+    "accent": "#FFB59B"
+  },
+  "iconScale": 0.6
+}

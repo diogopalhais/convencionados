@@ -30,7 +30,7 @@ export function LazyMap(props: ComponentProps<typeof MapView>) {
   if (View) return <View key={props.theme} {...props} />;
   return (
     <div ref={ref} className="map-slot">
-      {failed && <p className="hint">Não foi possível carregar o mapa.</p>}
+      {failed && <p className="map-failed">Não foi possível carregar o mapa.</p>}
     </div>
   );
 }

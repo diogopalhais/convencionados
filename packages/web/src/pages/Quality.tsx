@@ -13,12 +13,12 @@ const fmtDate = (iso: string) =>
 type Tone = "positive" | "warning" | "neutral";
 
 const GATES: Record<string, string> = {
-  schema: "Snapshot válido contra o schema",
+  schema: "Ficheiro completo e bem formado",
   "min-locations": "Pelo menos 2 000 locais",
   "coords>=90%": "Coordenadas em 90% ou mais dos locais",
   "valencias>=95%": "Lista de exames em 95% ou mais das convenções",
   "areas>=10": "Pelo menos 10 áreas de exame",
-  "count-vs-previous": "Sem quebra face ao snapshot anterior",
+  "count-vs-previous": "Sem quebra face à lista anterior",
   "removed<10%": "Menos de 10% de locais removidos",
 };
 const COVERAGE: Record<string, { label: string; group: string }> = {
@@ -62,9 +62,9 @@ const ANOMALIES: Record<string, string> = {
 };
 const ANOMALY_HELP: Record<string, string> = {
   "no-billing-12m":
-    "Convenções com mais de um ano que não registaram exames pedidos pelo SNS no último ano. Na app aparecem com o aviso “Confirme antes de ir”.",
+    "Convenções com mais de um ano que não registaram exames pedidos pelo SNS no último ano. No site aparecem com o aviso “Confirme antes de ir”.",
   "approx-coords":
-    "Locais sem coordenadas na fonte, colocados no centro do código postal. Na app aparecem com o aviso “Localização aproximada”.",
+    "Locais sem coordenadas na fonte, colocados no centro do código postal. No site aparecem com o aviso “Localização aproximada”.",
   "no-coords":
     "Locais que não conseguimos colocar no mapa. Continuam a aparecer na pesquisa por nome.",
   "shared-coords":
@@ -89,9 +89,8 @@ function Bar({
 }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
   return (
-    <div className="bar-row" title={`${label}: ${text}${sub ? ` (${sub})` : ""}`}>
+    <div className={`bar-row ${tone ?? ""}`} title={`${label}: ${text}${sub ? ` (${sub})` : ""}`}>
       <span className="bar-label">
-        {tone && <span className={`dot ${tone}`} aria-hidden="true" />}
         <span className="bar-text">{label}</span>
       </span>
       <span className="bar-track" aria-hidden="true">
@@ -154,70 +153,47 @@ export function Quality() {
       <header className="prov-head">
         <h1 className="title-1">Qualidade dos dados</h1>
         <p className="lede lede-sm">
-          Snapshot gerado a {fmtDate(s.generatedAt)}. Os dados são atualizados uma vez por mês e
-          tudo o que a app mostra vem deste conjunto, publicado só depois de passar as verificações
-          abaixo.
+          A lista de {fmtDate(s.generatedAt)} tem {fmt(s.counts.locations)} locais de{" "}
+          {fmt(s.counts.entities)} entidades, com {fmt(s.counts.conventions)} convenções em{" "}
+          {s.areas.length} áreas. {coords && `${formatPct(coords.pct)} dos locais estão no mapa`}
+          {coords && exact && `, ${formatPct(exact.pct)} na posição exata`}
+          {coords && ". "}
+          {billed &&
+            tr &&
+            `${formatPct(billed.pct)} das convenções fizeram exames pelo SNS nos 12 meses até ${fmtMonth(tr.latestMonth)}.`}
+        </p>
+        <p className="lede lede-sm">
+          {allPassed
+            ? `Passou as ${r.gates.length} verificações que fazemos antes de publicar.`
+            : `Falhou ${r.gates.length - passed} das ${r.gates.length} verificações.`}
         </p>
       </header>
 
-      <section className="highlights" aria-label="Em resumo">
-        <div className="hl">
-          <span className="hl-label">Locais</span>
-          <span className="hl-value">{fmt(s.counts.locations)}</span>
-          <span className="hl-caption">
-            {fmt(s.counts.entities)} entidades · {fmt(s.counts.conventions)} convenções ·{" "}
-            {s.areas.length} áreas
-          </span>
-        </div>
-        <div className={`hl ${allPassed ? "positive" : "warning"}`}>
-          <span className="hl-label">Verificações</span>
-          <span className="hl-value">
-            {passed}/{r.gates.length}
-          </span>
-          <span className="hl-caption">
-            {allPassed ? "todas a passar" : `${r.gates.length - passed} a falhar`}
-          </span>
-        </div>
-        <div className={`hl ${coords && coords.pct >= 99 ? "positive" : "neutral"}`}>
-          <span className="hl-label">No mapa</span>
-          <span className="hl-value">{coords ? formatPct(coords.pct) : "—"}</span>
-          <span className="hl-caption">
-            {exact ? `${formatPct(exact.pct)} com localização exata` : "cobertura de coordenadas"}
-          </span>
-        </div>
-        <div className={`hl ${billed && billed.pct >= 90 ? "positive" : "neutral"}`}>
-          <span className="hl-label">Ativas no último ano</span>
-          <span className="hl-value">{billed ? formatPct(billed.pct) : "—"}</span>
-          <span className="hl-caption">
-            {tr ? `convenções com exames pelo SNS até ${fmtMonth(tr.latestMonth)}` : "sem dados"}
-          </span>
-        </div>
-      </section>
-
       <div className="detail">
         <div className="stack">
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Verificações antes de publicar</h2>
             <ul className="gate-list">
               {r.gates.map((g) => (
                 <li key={g.name}>
-                  <span className={`dot ${g.passed ? "positive" : "warning"}`} aria-hidden="true" />
                   <span className="gate-name">{GATES[g.name] ?? g.name}</span>
                   <span className="gate-detail">
                     <b className={g.passed ? "" : "fail"}>{g.passed ? "Passou" : "Falhou"}</b>
-                    {" · "}
-                    {g.detail.replace(/(\d)\.(\d)/g, "$1,$2")}
+                    {", "}
+                    {g.detail
+                      .replace("snapshot válido", "sem erros")
+                      .replace(" vs ", ", antes ")
+                      .replace(/(\d)\.(\d)/g, "$1,$2")}
                   </span>
                 </li>
               ))}
             </ul>
             <p className="hint hint-after">
-              Se uma verificação falhar, o snapshot anterior continua a servir a app e a equipa
-              recebe um alerta.
+              Se uma verificação falhar, o site continua com a lista anterior.
             </p>
           </section>
 
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Cobertura de campos</h2>
             {coverageGroups.map((group) => (
               <div key={group} className="bar-group">
@@ -238,31 +214,30 @@ export function Quality() {
               </div>
             ))}
             <p className="hint hint-after">
-              Percentagem de registos com o campo preenchido. Azul: 95% ou mais. Âmbar: abaixo de
-              70%.
+              Percentagem de registos com o campo preenchido. A âmbar, os que ficam abaixo de 70%.
             </p>
           </section>
 
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Lista de exames</h2>
-            <div className="mini-stats">
+            <dl className="facts">
               <div>
-                <b>{fmt(v.total)}</b>
-                <span>linhas de exames</span>
-              </div>
-              <div>
-                <b>{Math.round((v.withTag / v.total) * 100)}%</b>
-                <span>com família reconhecida</span>
+                <dt>{fmt(v.total)}</dt>
+                <dd>linhas de exames na fonte</dd>
               </div>
               <div>
-                <b>{fmt(v.withConvCode)}</b>
-                <span>com código da tabela</span>
+                <dt>{Math.round((v.withTag / v.total) * 100)}%</dt>
+                <dd>com família de exame reconhecida</dd>
               </div>
-              <div className={v.unmatched / v.total > 0.3 ? "warn" : ""}>
-                <b>{fmt(v.unmatched)}</b>
-                <span>sem correspondência</span>
+              <div>
+                <dt>{fmt(v.withConvCode)}</dt>
+                <dd>com código da tabela</dd>
               </div>
-            </div>
+              <div className={v.unmatched / v.total > 0.3 ? "warning" : ""}>
+                <dt>{fmt(v.unmatched)}</dt>
+                <dd>por reconhecer</dd>
+              </div>
+            </dl>
             <p className="hint">
               Cada convenção lista os exames que faz em texto livre. Reconhecemos famílias por
               padrões e códigos da tabela MCDT. As linhas abaixo ficaram por reconhecer e são o
@@ -275,7 +250,7 @@ export function Quality() {
             </ul>
           </section>
 
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Anomalias</h2>
             <fieldset className="chips-set">
               <legend className="sr-only">Tipo de anomalia</legend>
@@ -331,8 +306,8 @@ export function Quality() {
         </div>
 
         <aside className="stack">
-          <section className="panel">
-            <h2 className="title-3">Fontes deste snapshot</h2>
+          <section className="slab">
+            <h2 className="title-3">Fontes desta lista</h2>
             <dl className="src-list">
               <div>
                 <dt>Rede de convencionados</dt>
@@ -350,7 +325,7 @@ export function Quality() {
                     <>
                       Transparência SNS, até {fmtMonth(tr.latestMonth)}
                       <small>
-                        12 meses desde {fmtMonth(tr.since.slice(0, 7))} ·{" "}
+                        12 meses desde {fmtMonth(tr.since.slice(0, 7))},{" "}
                         {tr.origin === "live" ? "em direto" : "cópia guardada"}
                       </small>
                     </>
@@ -369,7 +344,7 @@ export function Quality() {
                         {fmt(ers.matched)} de {fmt(s.counts.entities)} entidades cruzadas
                         {/^https?:/.test(ers.sourceUrl) && (
                           <>
-                            {" · "}
+                            {", "}
                             <a href={ers.sourceUrl} target="_blank" rel="noopener noreferrer">
                               tabela
                             </a>
@@ -393,7 +368,7 @@ export function Quality() {
                 <dt>Localização</dt>
                 <dd>
                   {geo
-                    ? `${fmt(geo.exact)} exatas · ${fmt(geo.approx)} aproximadas · ${fmt(geo.unresolved)} por resolver`
+                    ? `${fmt(geo.exact)} exatas, ${fmt(geo.approx)} aproximadas, ${fmt(geo.unresolved)} por resolver`
                     : "—"}
                   <small>para locais sem coordenadas na fonte, por código postal</small>
                 </dd>
@@ -401,7 +376,7 @@ export function Quality() {
             </dl>
           </section>
 
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Sinais atribuídos aos locais</h2>
             {signalRows.map((x) => (
               <Bar
@@ -420,7 +395,7 @@ export function Quality() {
             </p>
           </section>
 
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Convenções por área</h2>
             {r.byArea.map((a) => (
               <Bar
@@ -433,7 +408,7 @@ export function Quality() {
             ))}
           </section>
 
-          <section className="panel">
+          <section className="slab">
             <h2 className="title-3">Locais por região</h2>
             {r.byRegion.map((a) => (
               <Bar
