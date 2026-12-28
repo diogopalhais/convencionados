@@ -33,8 +33,9 @@ o exame não está escrito na lista desse local, diz também "confirme se faz o 
 
 ## Logótipo
 
-Um C cujo canto inferior esquerdo é a ponta de um alfinete de mapa; o ponto coral é o local encontrado.
-O coral do logótipo é `#d9532c` (no escuro `#ff8a63`); na interface marca só o local mais perto ou aberto. Ficheiros e fontes em `brand/`;
+Três linhas de resultados em blocos verdes; o círculo creme com a cruz é o local encontrado. Fica sempre
+sobre preto, por isso é igual no tema claro e no escuro. O coral da interface (`#d9532c`, no escuro `#ff8a63`)
+não vem do logótipo: marca só o local mais perto ou aberto. Ficheiros e fontes em `brand/`;
 `packages/web/public` tem as cópias que o site usa.
 
 ## Human Interface Guidelines
