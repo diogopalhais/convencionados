@@ -222,13 +222,6 @@ main:focus {
   width: 30px;
   height: 30px;
   flex: none;
-  fill: var(--accent);
-}
-.brand-mark circle {
-  fill: #d9532c;
-}
-:root[data-theme="dark"] .brand-mark circle {
-  fill: #ff8a63;
 }
 .nav {
   display: flex;

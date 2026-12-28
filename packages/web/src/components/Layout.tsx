@@ -36,10 +36,7 @@ export function Layout() {
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink to="/" state={{ origin: null }} className="brand">
-            <svg className="brand-mark" viewBox="0 0 256 256" aria-hidden="true">
-              <path d="M246.66 80A128 128 0 0 0 0 128V232A24 24 0 0 0 24 256H128A128 128 0 0 0 246.66 176H170.33A64 64 0 1 1 170.33 80Z" />
-              <circle cx="224" cy="128" r="32" />
-            </svg>
+            <img className="brand-mark" src="/icon.svg" alt="" width={30} height={30} />
             <span className="brand-name">{BRAND}</span>
           </NavLink>
           <nav className="nav" aria-label="Principal">
