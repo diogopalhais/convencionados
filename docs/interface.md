@@ -33,10 +33,11 @@ o exame não está escrito na lista desse local, diz também "confirme se faz o 
 
 ## Logótipo
 
-Três linhas de resultados em blocos verdes; o círculo creme com a cruz é o local encontrado. Fica sempre
-sobre preto, por isso é igual no tema claro e no escuro. O coral da interface (`#d9532c`, no escuro `#ff8a63`)
-não vem do logótipo: marca só o local mais perto ou aberto. Ficheiros e fontes em `brand/`;
-`packages/web/public` tem as cópias que o site usa.
+Três linhas de resultados em blocos; o círculo com a cruz é o local encontrado. Usa as cores do tema
+escuro: fundo `--ground` (`#0a2a33`), linhas `--accent` (`#7fd3e6`) e círculo `--found` (`#ff8a63`), o
+mesmo coral que marca na interface o local mais perto ou aberto. É igual nos dois temas; no escuro, o
+fundo confunde-se com a página e ficam só os blocos. Ficheiros e fontes em `brand/`; `packages/web/public`
+tem as cópias que o site usa.
 
 ## Human Interface Guidelines
 
